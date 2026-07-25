@@ -30,6 +30,12 @@ async fn main() -> Result<()> {
         .route("/theorems/:id/accept", get(handlers::accept_theorem))
         .route("/theorems/:id/reject", get(handlers::reject_theorem))
         .route("/theorems/:id/flag", get(handlers::flag_for_submission))
+        .route("/theorems/:id/minimized", get(handlers::minimized_proof))
+        .route("/theorems/:id/diff", get(handlers::mathlib_diff))
+        .route("/theorems/:id/profile", get(handlers::theorem_profile))
+        .route("/theorems/:id/tree", get(handlers::proof_tree))
+        .route("/theorems/:id/suggest", get(handlers::tactic_suggestions))
+        .route("/coverage", get(handlers::coverage))
         .route("/stats", get(handlers::stats));
 
     let addr = format!("{}:{}", host, port);

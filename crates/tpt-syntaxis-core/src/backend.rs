@@ -10,6 +10,15 @@ pub enum BackendType {
     Hybrid,
 }
 
+/// Result of evaluating a tactic state: value + tactic priors.
+#[derive(Debug, Clone)]
+pub struct StateEvaluation {
+    /// Heuristic value in [0, 1] — probability of solving from this state
+    pub value: f64,
+    /// (tactic, prior_probability) pairs sorted by descending prior
+    pub policy: Vec<(String, f64)>,
+}
+
 #[async_trait]
 pub trait DiscoveryBackend: Send + Sync {
     async fn suggest_tactics(
@@ -21,6 +30,45 @@ pub trait DiscoveryBackend: Send + Sync {
     async fn suggest_conjectures(&self, context: &str) -> anyhow::Result<Vec<String>> {
         let _ = context;
         Ok(vec![])
+    }
+
+    /// Heuristic value estimation for a state [0, 1].
+    /// Default: 1.0 if goals empty, 0.0 otherwise.
+    fn estimate_value(&self, state: &LeanTacticState) -> f64 {
+        if state.is_goals_empty() {
+            1.0
+        } else {
+            0.0
+        }
+    }
+
+    /// Weighted tactic suggestions with prior probabilities for PUCT.
+    /// Default: uniform priors from `suggest_tactics`.
+    async fn suggest_tactics_weighted(
+        &self,
+        state: &LeanTacticState,
+        n: usize,
+    ) -> anyhow::Result<Vec<(String, f64)>> {
+        let tactics = self.suggest_tactics(state, n).await?;
+        let prior = if tactics.is_empty() {
+            0.0
+        } else {
+            1.0 / tactics.len() as f64
+        };
+        Ok(tactics.into_iter().map(|t| (t, prior)).collect())
+    }
+
+    /// Fast hash for transposition detection. Default: hash of sorted goal targets.
+    fn state_hash(&self, state: &LeanTacticState) -> u64 {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+        let mut hasher = DefaultHasher::new();
+        let mut targets: Vec<&str> = state.goals.iter().map(|g| g.target.as_str()).collect();
+        targets.sort();
+        for t in targets {
+            t.hash(&mut hasher);
+        }
+        hasher.finish()
     }
 
     fn backend_type(&self) -> BackendType;

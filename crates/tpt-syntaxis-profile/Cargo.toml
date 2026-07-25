@@ -1,0 +1,20 @@
+[package]
+name = "tpt-syntaxis-profile"
+description = "Tactic profiling, timing, and proof performance metrics"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/tpt-syntaxis-profile"
+readme = "README.md"
+keywords = ["profiling", "timing", "proof-search", "lean4", "performance"]
+categories = ["development-tools", "mathematics"]
+
+[dependencies]
+tpt-syntaxis-minimize = { path = "../tpt-syntaxis-minimize", version = "0.1.0" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }

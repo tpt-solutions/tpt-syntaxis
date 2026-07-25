@@ -9,6 +9,12 @@ members = [
     "crates/tpt-syntaxis-audit",
     "crates/tpt-syntaxis-publish",
     "crates/tpt-syntaxis-dashboard",
+    "crates/tpt-syntaxis-cli",
+    "crates/tpt-syntaxis-profile",
+    "crates/tpt-syntaxis-viz",
+    "crates/tpt-syntaxis-coverage",
+    "crates/tpt-syntaxis-suggest",
+    "crates/tpt-syntaxis-crossprove",
 ]
 
 [workspace.package]

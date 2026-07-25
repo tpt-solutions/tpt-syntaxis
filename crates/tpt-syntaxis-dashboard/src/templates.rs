@@ -202,8 +202,18 @@ pub fn theorem_detail_page(t: &Theorem) -> String {
         </div>
 
         <div class="card">
-            <div class="label">Proof</div>
+            <div class="label">Proof (Original)</div>
             <div class="value">{proof}</div>
+        </div>
+
+        <div class="card">
+            <div class="label">Minimized Proof</div>
+            <div class="value" id="minimized-proof" hx-get="/theorems/{id}/minimized" hx-trigger="load" hx-swap="innerHTML">Loading...</div>
+        </div>
+
+        <div class="card">
+            <div class="label">Diff Against Mathlib</div>
+            <div class="value" id="mathlib-diff" hx-get="/theorems/{id}/diff" hx-trigger="load" hx-swap="innerHTML">Loading...</div>
         </div>
 
         <div class="card">

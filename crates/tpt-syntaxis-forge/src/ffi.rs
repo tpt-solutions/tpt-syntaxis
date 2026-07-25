@@ -68,6 +68,21 @@ pub extern "C" fn rust_factorize(n: i64) -> *mut u8 {
     ptr
 }
 
+/// Free a string allocated by `rust_factorize`.
+///
+/// # Safety
+/// `ptr` must have been returned by `rust_factorize` and must not be used after this call.
+#[no_mangle]
+pub unsafe extern "C" fn rust_free_string(ptr: *mut u8) {
+    if !ptr.is_null() {
+        let mut len = 0;
+        while *ptr.add(len) != 0 {
+            len += 1;
+        }
+        let _ = Vec::from_raw_parts(ptr, len + 1, len + 1);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,6 +101,7 @@ mod tests {
         let c_str = unsafe { std::ffi::CStr::from_ptr(ptr as *const i8) };
         let result = c_str.to_str().unwrap();
         assert_eq!(result, "2 2 3");
+        unsafe { rust_free_string(ptr) };
     }
 
     #[test]
@@ -107,5 +123,6 @@ mod tests {
         let c_str = unsafe { std::ffi::CStr::from_ptr(factors_ptr as *const i8) };
         let factors = c_str.to_str().unwrap();
         assert_eq!(factors, "2 2 5 5");
+        unsafe { rust_free_string(factors_ptr) };
     }
 }

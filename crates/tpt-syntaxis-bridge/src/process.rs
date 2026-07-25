@@ -19,6 +19,7 @@ pub struct LeanServer {
     pending: Arc<Mutex<HashMap<u64, oneshot::Sender<JsonRpcResponse>>>>,
     next_id: AtomicU64,
     reader_handle: Option<tokio::task::JoinHandle<()>>,
+    notif_rx: mpsc::Receiver<crate::rpc::JsonRpcNotification>,
 }
 
 impl LeanServer {
@@ -41,6 +42,7 @@ impl LeanServer {
         ))?;
 
         let (stdin_tx, mut stdin_rx) = mpsc::channel::<Vec<u8>>(32);
+        let (notif_tx, notif_rx) = mpsc::channel::<crate::rpc::JsonRpcNotification>(64);
         let pending: Arc<Mutex<HashMap<u64, oneshot::Sender<JsonRpcResponse>>>> =
             Arc::new(Mutex::new(HashMap::new()));
         let pending_clone = pending.clone();
@@ -69,8 +71,8 @@ impl LeanServer {
                                 }
                             }
                         }
-                        JsonRpcMessage::Notification(_notif) => {
-                            // Notifications are currently logged but not dispatched
+                        JsonRpcMessage::Notification(notif) => {
+                            let _ = notif_tx.send(notif).await;
                         }
                         _ => {}
                     }
@@ -84,6 +86,7 @@ impl LeanServer {
             pending,
             next_id: AtomicU64::new(1),
             reader_handle: Some(reader_handle),
+            notif_rx,
         })
     }
 
@@ -206,10 +209,12 @@ impl LeanServer {
         .await
     }
 
-    pub fn is_running(&self) -> bool {
-        // Check if the child process is still alive
-        // We can't easily check without try_wait, so we use a heuristic
-        true
+    pub fn is_running(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+
+    pub async fn recv_notification(&mut self) -> Option<crate::rpc::JsonRpcNotification> {
+        self.notif_rx.recv().await
     }
 
     pub async fn shutdown(mut self) -> Result<()> {

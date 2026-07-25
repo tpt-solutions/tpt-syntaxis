@@ -29,7 +29,13 @@ impl ParallelSearch {
         let mut handles = vec![];
 
         for (idx, state) in initial_states.into_iter().enumerate() {
-            let permit = self.semaphore.clone().acquire_owned().await.unwrap();
+            let permit = match self.semaphore.clone().acquire_owned().await {
+                Ok(p) => p,
+                Err(_) => {
+                    warn!("Semaphore closed, skipping instance {}", idx);
+                    continue;
+                }
+            };
             let backend = backend_factory();
             let bw = beam_width;
 

@@ -7,9 +7,9 @@ pub mod orchestrator;
 pub mod parallel;
 
 pub use config::{Config, BackendMode};
-pub use backend::DiscoveryBackend;
+pub use backend::{DiscoveryBackend, StateEvaluation};
 pub use compass::{SearchCompass, CompassAdvice, Strategy, ProofShape};
-pub use search::{MctsSearch, BeamSearch, SearchResult};
+pub use search::{MctsSearch, MctsConfig, BeamSearch, SearchResult, TranspositionTable};
 pub use openrouter::OpenRouterClient;
 pub use orchestrator::Orchestrator;
 pub use parallel::ParallelSearch;
