@@ -84,6 +84,8 @@ Crates: `tpt-syntaxis-bridge`, `tpt-syntaxis-core`
 - [ ] `tpt-syntaxis-bridge`: tactic state reading (`$/lean/rpc/rpcCall`)
 - [ ] `tpt-syntaxis-bridge`: in-memory synchronized tactic state (goals, local context, messages)
 - [ ] `tpt-syntaxis-bridge`: async channels for concurrent queries from multiple search branches
+- [ ] `tpt-syntaxis-bridge`: dispatch LSP notifications (diagnostics, sorry warnings) instead of discarding them
+- [ ] `tpt-syntaxis-bridge`: replace `is_running()` stub with a real child-process liveness check
 - [ ] `tpt-syntaxis-core`: basic OpenRouter client
 - [ ] `tpt-syntaxis-core`: `DiscoveryBackend` trait defined (`suggest_tactics`, `suggest_conjectures`)
 - [ ] **Milestone:** Rust script auto-solves `example : 1 + 1 = 2` via AI-suggested `norm_num`
@@ -107,6 +109,7 @@ Crate: `tpt-syntaxis-core`
 - [ ] Hybrid backend: Compass (AI) suggests strategy, symbolic engine grinds subgoals
 - [ ] MCTS search algorithm implemented
 - [ ] Beam search (top-K branches) implemented
+- [ ] `BeamSearch`: apply tactic to advance `LeanTacticState` between steps (currently a no-op clone)
 - [ ] **Milestone:** Hybrid backend solves goals that neither backend can solve alone
 
 ## Phase 5 — Minimization & Audit (Weeks 13–15)
@@ -150,6 +153,7 @@ Crates: `tpt-syntaxis-publish`, `tpt-syntaxis-dashboard`
 - [ ] Read Lean `.trace` files, extract human-written proof trajectories
 - [ ] Output JSONL for local LLM fine-tuning
 - [ ] Build `MathlibIndex` used by the significance filter
+- [ ] `MathlibIndex`: optional local-embedding vector index alongside symbolic name/tag/namespace search (hybrid retrieval for `candidate_lemmas`), no external API calls to preserve symbolic-mode zero-cost guarantee
 
 ## Sorry Bounty Workflow (end-to-end integration test)
 - [ ] `tpt-syntaxis-extract` scans Mathlib, builds DB of unresolved `sorry` statements

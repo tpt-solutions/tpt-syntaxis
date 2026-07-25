@@ -162,10 +162,12 @@ mod tests {
 
     #[test]
     fn test_solve() {
+        // 2x + y = 11, 5x + 7y = 13
+        // x = 64/9, y = -29/9
         let a = Matrix::from_vec(vec![vec![2.0, 1.0], vec![5.0, 7.0]]);
         let b = vec![11.0, 13.0];
         let x = solve_linear_system(&a, &b).unwrap();
-        assert!((x[0] - 7.333333333333).abs() < 1e-6);
-        assert!((x[1] - (-3.666666666666)).abs() < 1e-6);
+        assert!((x[0] - 64.0 / 9.0).abs() < 1e-6);
+        assert!((x[1] - (-29.0 / 9.0)).abs() < 1e-6);
     }
 }

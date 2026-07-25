@@ -1,6 +1,3 @@
-use std::collections::HashMap;
-
-use rand::Rng;
 use serde::{Deserialize, Serialize};
 use tpt_syntaxis_bridge::LeanTacticState;
 
@@ -72,17 +69,17 @@ impl MctsSearch {
                     .await?;
 
                 if !suggestions.is_empty() {
-                    let new_idx = tree.len();
                     for tactic in suggestions {
+                        let child_idx = tree.len();
                         tree.push(SearchNode {
-                            state: current_state.clone(), // Simplified; real impl would apply tactic
+                            state: current_state.clone(),
                             parent: Some(node_idx),
                             action: Some(tactic),
                             visits: 0,
                             value: 0.0,
                             children: vec![],
                         });
-                        tree[node_idx].children.push(tree.len() - 1);
+                        tree[node_idx].children.push(child_idx);
                     }
                     states_explored += 1;
                 } else {
@@ -213,7 +210,7 @@ impl BeamSearch {
         let mut states_explored = 0;
         let mut branches_pruned = 0;
 
-        for step in 0..self.max_steps {
+        for _step in 0..self.max_steps {
             let mut candidates: Vec<(LeanTacticState, Vec<String>)> = Vec::new();
 
             for (state, proof) in &beam {

@@ -13,9 +13,9 @@ members = [
 
 [workspace.package]
 edition = "2021"
-rust-version = "1.82.0"
+rust-version = "1.85.0"
 license = "MIT OR Apache-2.0"
-authors = ["TPT Syntaxis Contributors"]
+authors = ["TPT Solutions"]
 repository = "https://github.com/anthropics/tpt-syntaxis"
 homepage = "https://github.com/anthropics/tpt-syntaxis"
 documentation = "https://docs.rs/tpt-syntaxis-core"

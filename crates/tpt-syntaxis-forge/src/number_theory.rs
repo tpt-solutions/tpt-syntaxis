@@ -101,7 +101,7 @@ mod tests {
         assert_eq!(factorize(12), vec![2, 2, 3]);
         assert_eq!(factorize(7), vec![7]);
         assert_eq!(factorize(100), vec![2, 2, 5, 5]);
-        assert_eq!(factorize(1), vec![]);
+        assert_eq!(factorize(1), Vec::<i64>::new());
     }
 
     #[test]

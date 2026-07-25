@@ -4,8 +4,8 @@ use serde_json::Value;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LeanServerInfo {
     pub capabilities: Value,
-    #[serde(default)]
-    pub serverInfo: Option<ServerInfo>,
+    #[serde(default, rename = "serverInfo")]
+    pub server_info: Option<ServerInfo>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -31,7 +31,8 @@ pub struct LeanGoal {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LeanHypothesis {
     pub name: String,
-    pub type: String,
+    #[serde(rename = "type")]
+    pub type_name: String,
     pub value: Option<String>,
 }
 

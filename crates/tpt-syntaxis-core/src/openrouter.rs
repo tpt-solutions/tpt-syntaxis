@@ -1,6 +1,5 @@
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 
 #[derive(Debug, Clone)]
 pub struct OpenRouterClient {
@@ -145,6 +144,59 @@ linarith"#
         );
 
         let response = self.complete(model, &prompt).await?;
+        let tactics: Vec<String> = response
+            .lines()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .take(n)
+            .collect();
+
+        Ok(tactics)
+    }
+
+    /// Complete with automatic model fallback.
+    /// Tries models in order; returns first successful response.
+    pub async fn complete_with_fallback(
+        &self,
+        models: &[String],
+        prompt: &str,
+    ) -> anyhow::Result<String> {
+        let mut last_error = None;
+
+        for model in models {
+            match self.complete(model, prompt).await {
+                Ok(result) => return Ok(result),
+                Err(e) => {
+                    tracing::warn!("Model {} failed: {}. Trying next...", model, e);
+                    last_error = Some(e);
+                }
+            }
+        }
+
+        Err(last_error.unwrap_or_else(|| anyhow::anyhow!("No models provided")))
+    }
+
+    /// Suggest tactics with fallback across multiple models.
+    pub async fn suggest_tactics_with_fallback(
+        &self,
+        models: &[String],
+        state_description: &str,
+        n: usize,
+    ) -> anyhow::Result<Vec<String>> {
+        let prompt = format!(
+            r#"Given this Lean 4 tactic state: {state_description}
+
+Suggest exactly {n} tactics to try next, one per line. Only output tactic names, no explanations.
+
+Example output:
+norm_num
+simp [add_comm]
+omega
+ring
+linarith"#
+        );
+
+        let response = self.complete_with_fallback(models, &prompt).await?;
         let tactics: Vec<String> = response
             .lines()
             .map(|l| l.trim().to_string())

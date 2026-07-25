@@ -1,5 +1,5 @@
 use anyhow::Result;
-use tracing::{info, warn};
+use tracing::info;
 
 use crate::backend::backend_from_mode;
 use crate::compass::SearchCompass;

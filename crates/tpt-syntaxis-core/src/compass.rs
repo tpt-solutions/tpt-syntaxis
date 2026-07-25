@@ -18,7 +18,7 @@ pub struct Strategy {
     pub confidence: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProofShape {
     Direct,
     Induction,

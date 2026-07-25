@@ -67,3 +67,45 @@ pub extern "C" fn rust_factorize(n: i64) -> *mut u8 {
     std::mem::forget(bytes);
     ptr
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_ffi_is_prime() {
+        assert!(rust_is_prime(2));
+        assert!(rust_is_prime(7));
+        assert!(!rust_is_prime(4));
+        assert!(!rust_is_prime(1));
+    }
+
+    #[test]
+    fn test_ffi_factorize() {
+        let ptr = rust_factorize(12);
+        let c_str = unsafe { std::ffi::CStr::from_ptr(ptr as *const i8) };
+        let result = c_str.to_str().unwrap();
+        assert_eq!(result, "2 2 3");
+    }
+
+    #[test]
+    fn test_ffi_sat_solve() {
+        let formula = b"[[\"x\"]]";
+        let result = rust_sat_solve(formula.as_ptr(), formula.len());
+        assert_eq!(result, 1); // Satisfiable
+    }
+
+    #[test]
+    fn test_ffi_round_trip() {
+        // Simulate a Lean FFI call: pass data in, get result out
+        let n: i64 = 97;
+        let prime = rust_is_prime(n);
+        assert!(prime);
+
+        let n2: i64 = 100;
+        let factors_ptr = rust_factorize(n2);
+        let c_str = unsafe { std::ffi::CStr::from_ptr(factors_ptr as *const i8) };
+        let factors = c_str.to_str().unwrap();
+        assert_eq!(factors, "2 2 5 5");
+    }
+}
