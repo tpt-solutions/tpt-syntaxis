@@ -1,0 +1,24 @@
+[package]
+name = "tpt-syntaxis-forge"
+description = "High-performance Rust math FFI (SMT, linear algebra, number theory) for Lean 4"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/tpt-syntaxis-forge"
+readme = "README.md"
+keywords = ["smt", "ffi", "lean4", "mathematics", "linear-algebra"]
+categories = ["mathematics", "development-tools"]
+
+[lib]
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }

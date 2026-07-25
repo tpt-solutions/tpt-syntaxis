@@ -1,0 +1,411 @@
+TPT Syntaxis — System Specification
+1. Overview
+TPT Syntaxis is an AI-optional, 100% Rust, monorepo-based mathematical discovery engine. It combines the formal verification guarantees of Lean 4 with high-performance Rust computation (via FFI) and heuristic AI search (via OpenRouter) to automatically discover, verify, minimize, and publish novel mathematical theorems.
+The system is designed to run in three modes:
+Symbolic mode — Pure algorithmic search, zero AI, zero API cost, fully deterministic
+AI mode — LLM-driven tactic and conjecture generation via OpenRouter
+Hybrid mode — AI as a search compass (heuristic guidance), symbolic engine as the prover
+The name derives from Greek taxis (arrangement/order) — bringing order to the chaos of unproven conjectures.
+2. Goals & Non-Goals
+Goals
+100% Rust codebase (no Python, no Node.js)
+AI is optional and never trusted for correctness
+Lean kernel is the sole source of truth for proof validity
+Automated pipeline from conjecture → proof → minimization → publication
+Clean monorepo structure with unified cargo + lake builds
+OpenRouter integration for flexible model routing
+Human-in-the-loop review dashboard before publication
+Non-Goals
+Replacing Lean's kernel or type theory
+Training custom foundation models (we use hosted models via OpenRouter)
+Supporting theorem provers other than Lean 4 (in v1)
+Real-time collaborative editing (this is a discovery engine, not an IDE)
+3. Architecture Overview
+
+┌──────────────────────────────────────────────────────────────┐
+│                        TPT Syntaxis                          │
+├──────────────────────────────────────────────────────────────┤
+│                                                              │
+│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐   │
+│  │  Conjecture   │───▶│ Proof Search │───▶│ Lean Kernel  │   │
+│  │  Generator    │    │ (Symbolic +  │    │ Verification │   │
+│  │  (AI Compass) │    │  Compass)    │    │ (Absolute)   │   │
+│  └──────────────┘    └──────────────┘    └──────┬───────┘   │
+│         ▲                                        │          │
+│         │                                        ▼          │
+│         │          ┌──────────────┐    ┌──────────────┐     │
+│         └──────────│  Mathlib PR  │◀───│ Minimize +   │     │
+│                    │  / Journal   │    │  Audit       │     │
+│                    └──────────────┘    └──────────────┘     │
+│                                                              │
+└──────────────────────────────────────────────────────────────┘
+
+The Trust Stack
+┌─────────────────────────────────────────────────────────┐
+│  Human Interpretation                                    │  Subjective
+│  "Is this theorem interesting?"                          │
+├─────────────────────────────────────────────────────────┤
+│  Statement Correctness                                   │  Human must verify
+│  "Does the Lean code say what we think it says?"         │  definitions match
+├─────────────────────────────────────────────────────────┤
+│  Lean Kernel Verification                                │  Machine-checked
+│  "Is the proof logically valid?"                         │  GUARANTEED
+├─────────────────────────────────────────────────────────┤
+│  Lean Kernel Source Code (~6,000 lines)                  │  Heavily audited
+│  "Is the kernel itself trustworthy?"                     │  by the community
+└─────────────────────────────────────────────────────────┘
+
+4. Monorepo Structure
+tpt-syntaxis/
+├── Cargo.toml                  # Rust workspace root
+├── lakefile.lean               # Lean project root
+├── lean-toolchain              # Pins Lean version (e.g., leanprover/lean4:v4.12.0)
+├── rust-toolchain.toml         # Pins Rust version
+├── config.toml                 # Master configuration (OpenRouter, backend, etc.)
+├── Justfile                    # Unified build commands
+│
+├── lean-src/                   # Lean source code
+│   ├── TPT/
+│   │   ├── FFI/                # Lean declarations for Rust FFI functions
+│   │   ├── Sandbox/            # Where the engine writes discovered proofs
+│   │   └── Resolved/           # Successfully proven theorems land here
+│   └── Main.lean
+│
+├── crates/                     # Rust workspace members
+│   ├── tpt-bridge/             # Lean LSP/JSON-RPC client
+│   ├── tpt-core/               # Orchestrator, Compass, Search algorithms
+│   ├── tpt-forge/              # High-perf Rust math (SMT, LinAlg) exposed via FFI
+│   ├── tpt-extract/            # AST parsing, Mathlib data extraction
+│   ├── tpt-minimize/           # Proof compression and cleanup
+│   ├── tpt-audit/              # Axiom checking, significance filtering
+│   └── tpt-publish/            # GitHub PR creation, arXiv formatting
+│
+├── dashboard/                  # axum + HTMX web UI for human review
+│
+└── data/                       # Gitignored. Generated artifacts
+    ├── discoveries/            # Raw proof traces
+    ├── minimized/              # Cleaned proofs
+    ├── submitted/              # Proofs sent to Mathlib/journals
+    └── logs/                   # LLM traces, SMT logs
+
+5. Core Components
+5.1 tpt-bridge — Lean Interface
+The sole point of contact with the Lean 4 compiler. Abstracts Lean's Language Server Protocol (LSP) and JSON-RPC interface.
+Responsibilities:
+Spawn and manage lean --server as a child process via tokio::process
+Send JSON-RPC messages: textDocument/didOpen, textDocument/didChange, $/lean/rpc/rpcCall
+Maintain synchronized in-memory representation of tactic state (goals, local context, messages)
+Expose async channels for concurrent queries from multiple search branches
+Key dependencies: tokio, serde_json, tower-lsp (types only)
+5.2 tpt-core — Orchestrator
+The brain of the operation. Houses the backend trait, search algorithms, and AI integration.
+5.2.1 The Backend Trait
+
+#[async_trait]
+pub trait DiscoveryBackend: Send + Sync {
+    /// Given a Lean tactic state, suggest the next N tactics to try.
+    async fn suggest_tactics(&self, state: &LeanTacticState, n: usize) 
+        -> Result<Vec<String>>;
+    
+    /// Optional: Generate new conjectures (AI is much better at this).
+    async fn suggest_conjectures(&self, context: &LeanContext) 
+        -> Result<Vec<String>> {
+        Ok(vec![])
+    }
+}
+
+5.2.2 Three Backends
+Backend
+How it works
+When to use
+Symbolic
+BFS/DFS over simp lemma database; uses Rust FFI SMT solvers for arithmetic
+Laptop, zero cost, deterministic
+AI (OpenRouter)
+LLM guesses tactics based on semantic understanding
+Abstract, creative leaps
+Hybrid
+AI suggests strategy; symbolic engine grinds subgoals
+Default mode for serious discovery
+5.2.3 The Search Compass
+The AI never writes proofs — it only returns metadata that the symbolic engine uses to prioritize search.
+
+#[derive(Serialize, Deserialize)]
+pub struct CompassAdvice {
+    pub relevant_namespaces: Vec<String>,
+    pub suggested_strategies: Vec<Strategy>,
+    pub candidate_lemmas: Vec<String>,
+    pub proof_shape: ProofShape,
+}
+
+pub struct SearchCompass {
+    openrouter: OpenRouterClient,
+    model: String,
+}
+
+impl SearchCompass {
+    pub async fn orient(&self, state: &LeanTacticState) -> Result<CompassAdvice> {
+        // Prompt instructs AI to return ONLY JSON metadata, no tactics
+        // Parse strictly as JSON — no tactic code is ever extracted
+    }
+}
+
+Why this matters: The AI can hallucinate freely. If it suggests a non-existent lemma, Lean simply rejects it and the symbolic engine moves on. The AI cannot corrupt the proof because it never writes one.
+5.2.4 Search Algorithms
+Breadth-First Search (BFS) — For exhaustive exploration of small tactic spaces
+Monte Carlo Tree Search (MCTS) — For balancing exploration vs exploitation in large spaces
+Beam Search — For keeping top-K most promising branches at each step
+5.3 tpt-forge — Rust FFI Math
+High-performance Rust implementations of mathematical algorithms exposed to Lean via C-FFI.
+Included modules:
+SAT/SMT Solvers — Wraps cadical or z3 for massive boolean/arithmetic constraints
+Linear Algebra — Uses faer or ndarray for fast matrix operations
+Number Theory — Fast prime sieves, factorization, modular arithmetic
+Graph Algorithms — Dijkstra, max-flow, etc.
+FFI pattern:
+
+#[no_mangle]
+pub extern "C" fn rust_sat_solve(formula_ptr: *const u8, len: usize) -> i32 { ... }
+
+@[extern "rust_sat_solve"] 
+opaque satSolve : ByteArray → Int
+
+5.4 tpt-extract — Data Pipeline
+Offline data processing for AI training and Mathlib indexing.
+Uses tree-sitter-lean for fast AST parsing
+Reads Lean .trace files to extract human-written proof trajectories
+Outputs JSONL for fine-tuning local LLMs
+Builds the MathlibIndex used by the significance filter
+5.5 tpt-minimize — Proof Compression
+Takes raw discovered proofs (often hundreds of lines, brute-forced) and compresses them.
+Algorithm:
+Parse proof into individual tactic steps
+Try replacing windows of N steps with single powerful tactics (simp, omega, linarith, ring, norm_num)
+Verify each replacement via tpt-bridge
+Recurse until no further compression is possible
+5.6 tpt-audit — Verification & Significance
+5.6.1 Proof Audit
+Checks for dangerous axioms and confirms kernel verification:
+
+pub struct ProofAudit {
+    pub axioms_used: Vec<String>,
+    pub statement_interpretation: String,
+    pub definitions_are_standard: bool,
+}
+
+Flagged axioms:
+Classical.choice — Non-constructive (Axiom of Choice)
+propext — Propositional extensionality
+Quot.sound — Quotient soundness
+5.6.2 Significance Filter
+Classifies discoveries by mathematical interest:
+
+pub enum Significance {
+    Trivial,          // Already in Mathlib or follows in 1 step
+    KnownVariant,     // Slight rewording of existing theorem
+    NovelButSimple,   // New, but follows from known results
+    NovelAndDeep,     // New, required non-obvious strategy
+    OpenProblem,      // Resolved a known `sorry` in Mathlib
+}
+
+5.7 tpt-publish — Publication Pipeline
+Automates submission to the formal math community:
+Mathlib PR — For discoveries that fill gaps or resolve sorrys
+arXiv preprint — For deeper results, formatted for cs.LO or math.LO
+Journal submission — For Journal of Formalized Reasoning, LMCS, JAR
+Sorry Bounty Board — Custom registry of open sorry statements; auto-notifies original authors when resolved
+5.8 dashboard — Human Review UI
+Lightweight web UI built with axum + HTMX (no JavaScript framework).
+Shows:
+Theorem statement in readable math notation
+Minimized proof
+Significance rating
+Diff against existing Mathlib
+Actions: Accept, Reject, Flag for Submission
+6. Discovery Pipeline
+The full lifecycle of a discovered theorem:
+Stage
+Actor
+Output
+1. Conjecture Generation
+AI Compass + Symbolic Generator
+List of candidate theorems
+2. Proof Search
+Hybrid backend (Symbolic + Compass)
+Raw proof (possibly ugly)
+3. Kernel Verification
+Lean 4
+Binary: accepted or rejected
+4. Proof Minimization
+tpt-minimize
+Clean, compressed proof
+5. Significance Filter
+tpt-audit
+Rating: Trivial → OpenProblem
+6. Proof Audit
+tpt-audit
+Axiom list + warnings
+7. Human Review
+Dashboard
+Accept / Reject / Submit
+8. Publication
+tpt-publish
+Mathlib PR / arXiv / Journal
+7. Configuration
+Master config file (config.toml):
+
+
+[discovery]
+# Options: "symbolic", "ai", "hybrid"
+backend = "hybrid"
+
+[ai.openrouter]
+api_key = "${OPENROUTER_API_KEY}"
+conjecture_model = "anthropic/claude-3.5-sonnet"
+tactic_model = "meta-llama/llama-3.1-405b-instruct"
+compass_model = "deepseek/deepseek-r1"
+base_url = "https://openrouter.ai/api/v1"
+
+[ai.parameters]
+temperature = 0.7
+max_tokens = 1024
+
+[search]
+max_branches = 16
+beam_width = 5
+timeout_seconds = 300
+
+[publish]
+mathlib_repo = "leanprover-community/mathlib4"
+auto_pr_on_open_problem = true
+
+[dashboard]
+host = "127.0.0.1"
+port = 3000
+
+8. Build & CI
+Local Development (Justfile)
+
+build-lean:
+    lake build
+
+build-rust:
+    cargo build --workspace
+
+test:
+    cargo test --workspace
+    lake test
+
+run:
+    cargo run --bin syntaxis
+
+dashboard:
+    cargo run --bin syntaxis-dashboard
+
+Build Script Integration
+tpt-core/build.rs automatically runs lake build before Rust compilation, ensuring Lean files are fresh.
+CI Pipeline (GitHub Actions)
+Install Elan (Lean version manager) + Rust
+Cache ~/.lake (Mathlib dependencies)
+Cache ~/.cargo/registry
+Run lake build → cargo test --workspace
+Run cargo clippy -- -D warnings
+Run lake env lean --run Main.lean for Lean-side tests
+9. Implementation Phases
+Phase 1: Foundation (Weeks 1–3)
+Set up monorepo (Cargo workspace + Lake)
+Build tpt-bridge: spawn lean --server, JSON-RPC initialize, open dummy file
+Milestone: Rust binary prints Lean version and opens a file
+Phase 2: Tactic Loop (Weeks 4–6)
+Implement JSON-RPC calls for text insertion and tactic state reading
+Build basic tpt-core with OpenRouter client
+Milestone: Rust script auto-solves example : 1 + 1 = 2 via AI-suggested norm_num
+Phase 3: Symbolic Backend (Weeks 7–9)
+Implement BFS over simp lemma database
+Build tpt-forge with a simple SMT wrapper
+Expose Rust FFI to Lean
+Milestone: Symbolic backend solves arithmetic goals without AI
+Phase 4: Search Compass (Weeks 10–12)
+Implement SearchCompass with OpenRouter
+Build Hybrid backend that combines Compass + Symbolic
+Implement MCTS search algorithm
+Milestone: Hybrid backend solves goals that neither backend can solve alone
+Phase 5: Minimization & Audit (Weeks 13–15)
+Build tpt-minimize with window-replacement algorithm
+Build tpt-audit with axiom checking and significance filter
+Milestone: Raw proofs are automatically compressed and classified
+Phase 6: Publication & Dashboard (Weeks 16–18)
+Build tpt-publish with GitHub PR automation
+Build dashboard with axum + HTMX
+Implement Sorry Bounty Board
+Milestone: End-to-end flow from conjecture to Mathlib PR
+Phase 7: Scale & Refine (Weeks 19+)
+Parallelize search across multiple Lean server instances
+Add model fallback logic in OpenRouter client
+Build Mathlib index for significance filtering
+Publish first paper to arXiv
+10. Key Design Decisions
+Decision
+Rationale
+100% Rust, no Python
+Eliminates GIL, enables massive parallelism, single static binary deployment
+AI is optional
+System remains useful offline, on cheap hardware, with zero API cost
+AI as compass, not prover
+AI hallucinations cannot corrupt proofs; Lean kernel is sole source of truth
+OpenRouter over direct APIs
+Single integration point, model fallbacks, access to hundreds of models
+Monorepo with Cargo + Lake
+Tight coupling between Rust FFI and Lean declarations requires version-locked builds
+HTMX dashboard over SPA
+Simpler, faster to build, no JS framework tax, sufficient for review UI
+Mathlib-first publication
+The formal math community's most prestigious venue; proofs are already in Lean syntax
+11. Success Criteria
+TPT Syntaxis is successful when it:
+Resolves at least one sorry from Mathlib that has been open for >6 months
+Publishes a Mathlib PR that is accepted by maintainers
+Runs autonomously for 24 hours producing at least 10 novel, verified, non-trivial theorems
+Operates in pure symbolic mode with zero API calls and still produces meaningful results
+Demonstrates the compass effect — hybrid mode solves goals neither backend can solve alone
+
+
+
+what is a sorry
+In Lean 4 (and other formal proof assistants like Coq), sorry is a special keyword that acts as a placeholder for a proof that hasn't been written yet.
+Think of it as the mathematical equivalent of a // TODO: implement this later comment in software development, or a professor writing "it is trivial to see that..." and skipping the actual steps in a lecture.
+Here is a breakdown of what it is, why it exists, and why it is the ultimate target for TPT Syntaxis.
+1. How sorry Works (The Code)
+When you are proving a theorem, you can just type sorry instead of the actual proof. Lean will accept it, compile the file, and let you move on to the next theorem.
+-- We want to prove that addition is commutative
+theorem my_add_comm (a b : Nat) : a + b = b + a := by
+  sorry  -- "I promise this is true, let me move on for now."
+Under the hood, sorry is not magic. It is literally defined in Lean's core library as an axiom that asserts any proposition is true. It cheats the system.
+2. Why Does Lean Allow This?
+It seems counterintuitive for a system built on "absolute truth" to have a cheat code. But it is essential for practical software and math development:
+Top-Down Development: You can sketch the high-level structure of a massive proof, leaving sorry for the complex sub-lemmas, and fill them in later.
+Compilation Speed: If you are working on Lemma C which depends on Lemma A and Lemma B, you can sorry out A and B so the compiler doesn't waste time checking them while you iterate on C.
+Collaboration: One mathematician can define the theorem statement and write the sorry, and another mathematician (or an AI) can come in later and replace the sorry with the actual proof.
+3. The Danger of sorry
+While useful during development, a theorem that relies on sorry is not actually proven.
+If you have a sorry anywhere in your dependency chain, the entire logical guarantee of Lean is broken for that theorem. You could literally prove 1 = 0 if you use sorry.
+Lean has strict mechanisms to detect this:
+Running lake build will often emit warnings if sorry is present.
+You can run #print axioms my_theorem in Lean. If sorry (or Classical.choice) shows up in the output, the proof is not fully constructive/verified.
+The official Mathlib repository has strict CI checks that forbid merging any code containing sorry.
+4. Why sorry is the "Killer App" for TPT Syntaxis
+In the formal mathematics community, there is a concept of the "Sorry State" of a library. Mathlib is incredibly vast, but as it grows, developers sometimes add theorem statements that they believe are true, but they don't have the time or expertise to write the formal proof yet. They leave a sorry.
+This is where TPT Syntaxis shines.
+Instead of trying to solve the Riemann Hypothesis on day one, TPT Syntaxis can be pointed at the Mathlib repository with a specific mission:
+"Find every file in Mathlib containing sorry. Extract the theorem statement and the local context. Use the Hybrid Backend to generate a valid proof. Replace the sorry with the verified proof. Submit a Pull Request."
+The "Sorry Bounty" Workflow in TPT Syntaxis:
+tpt-extract scans Mathlib and builds a database of all unresolved sorry statements.
+tpt-core picks one. It reads the theorem statement and the surrounding definitions.
+The Search Compass (AI) analyzes the statement and suggests: "This looks like a lattice theory problem. Try applying le_antisymm and then use simp with the order namespace."
+The Symbolic Backend executes that strategy, grinding through the subgoals.
+Lean Kernel verifies the new proof. The sorry is gone.
+tpt-publish automatically formats a GitHub Pull Request:
+"Resolved sorry in Order.Lattice. Proof generated and verified by TPT Syntaxis."
+Summary
+A sorry is a debt. It is a promise that a proof exists, without actually providing it.
+TPT Syntaxis is an automated debt collector. Its most immediate, measurable, and valuable real-world application is hunting down sorrys in open-source formal math libraries and replacing them with machine-verified, minimized proofs.

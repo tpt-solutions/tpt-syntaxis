@@ -1,0 +1,24 @@
+[package]
+name = "tpt-syntaxis-bridge"
+description = "Lean 4 LSP/JSON-RPC bridge for TPT Syntaxis"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/tpt-syntaxis-bridge"
+readme = "README.md"
+keywords = ["lean4", "lsp", "theorem-prover", "formal-verification", "json-rpc"]
+categories = ["development-tools", "mathematics"]
+
+[dependencies]
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+uuid = { workspace = true }

@@ -1,0 +1,26 @@
+[package]
+name = "tpt-syntaxis-publish"
+description = "Publication pipeline: Mathlib PR automation, arXiv preprints, journal formatting"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/tpt-syntaxis-publish"
+readme = "README.md"
+keywords = ["mathlib", "arxiv", "publication", "github-api", "formal-math"]
+categories = ["development-tools", "mathematics"]
+
+[dependencies]
+tpt-syntaxis-core = { path = "../tpt-syntaxis-core", version = "0.1.0" }
+tpt-syntaxis-audit = { path = "../tpt-syntaxis-audit", version = "0.1.0" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+reqwest = { workspace = true }
+chrono = { workspace = true }

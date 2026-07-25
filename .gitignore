@@ -1,0 +1,16 @@
+/target
+/data
+*.olean
+.lake/
+lake-manifest.json
+lake-packages/
+.env
+.env.*
+Cargo.lock
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,22 @@
+[package]
+name = "tpt-syntaxis-audit"
+description = "Proof auditing: axiom checking, significance filtering, and classification"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/tpt-syntaxis-audit"
+readme = "README.md"
+keywords = ["proof-audit", "axiom-check", "significance", "lean4", "formal-verification"]
+categories = ["mathematics"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+tpt-syntaxis-extract = { path = "../tpt-syntaxis-extract", version = "0.1.0" }

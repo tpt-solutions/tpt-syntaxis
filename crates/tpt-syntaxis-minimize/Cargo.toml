@@ -1,0 +1,24 @@
+[package]
+name = "tpt-syntaxis-minimize"
+description = "Proof compression: parse, window-replace, and verify tactic proofs"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/tpt-syntaxis-minimize"
+readme = "README.md"
+keywords = ["proof-minimization", "lean4", "tactics", "compression", "formal-verification"]
+categories = ["mathematics"]
+
+[dependencies]
+tpt-syntaxis-bridge = { path = "../tpt-syntaxis-bridge", version = "0.1.0" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }

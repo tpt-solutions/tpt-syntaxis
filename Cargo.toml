@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/tpt-syntaxis-bridge",
+    "crates/tpt-syntaxis-core",
+    "crates/tpt-syntaxis-forge",
+    "crates/tpt-syntaxis-extract",
+    "crates/tpt-syntaxis-minimize",
+    "crates/tpt-syntaxis-audit",
+    "crates/tpt-syntaxis-publish",
+    "crates/tpt-syntaxis-dashboard",
+]
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.82.0"
+license = "MIT OR Apache-2.0"
+authors = ["TPT Syntaxis Contributors"]
+repository = "https://github.com/anthropics/tpt-syntaxis"
+homepage = "https://github.com/anthropics/tpt-syntaxis"
+documentation = "https://docs.rs/tpt-syntaxis-core"
+
+[workspace.dependencies]
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+anyhow = "1"
+async-trait = "0.1"
+reqwest = { version = "0.12", features = ["json"] }
+toml = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+tower-lsp = "0.20"

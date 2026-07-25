@@ -1,0 +1,27 @@
+[discovery]
+# Options: "symbolic", "ai", "hybrid"
+backend = "hybrid"
+
+[ai.openrouter]
+api_key = "${OPENROUTER_API_KEY}"
+conjecture_model = "anthropic/claude-3.5-sonnet"
+tactic_model = "meta-llama/llama-3.1-405b-instruct"
+compass_model = "deepseek/deepseek-r1"
+base_url = "https://openrouter.ai/api/v1"
+
+[ai.parameters]
+temperature = 0.7
+max_tokens = 1024
+
+[search]
+max_branches = 16
+beam_width = 5
+timeout_seconds = 300
+
+[publish]
+mathlib_repo = "leanprover-community/mathlib4"
+auto_pr_on_open_problem = true
+
+[dashboard]
+host = "127.0.0.1"
+port = 3000
