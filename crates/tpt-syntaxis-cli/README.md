@@ -1,6 +1,10 @@
 # tpt-syntaxis-cli
 
-Command-line interface for TPT Syntaxis mathematical discovery engine.
+Command-line interface for TPT Syntaxis — the `tpt` binary.
+
+## Overview
+
+`tpt-syntaxis-cli` provides a unified command-line interface to all TPT Syntaxis capabilities: solving theorems, searching Mathlib, minimizing proofs, auditing safety, and managing sorry bounties.
 
 ## Installation
 
@@ -8,25 +12,46 @@ Command-line interface for TPT Syntaxis mathematical discovery engine.
 cargo install tpt-syntaxis-cli
 ```
 
-## Usage
+## Commands
+
+### `tpt solve` — Solve a theorem goal
 
 ```bash
-# Solve a theorem
 tpt solve --goal "1 + 1 = 2" --mode symbolic
+tpt solve --goal "a + b = b + a" --mode hybrid
+```
 
-# Search a Mathlib index
+Modes: `symbolic` (zero cost), `ai` (OpenRouter), `hybrid` (compass + symbolic)
+
+### `tpt search` — Search a Mathlib index
+
+```bash
 tpt search "commutativity" --mode hybrid --top-k 5
+```
 
-# Minimize a proof
+Modes: `name` (exact), `semantic` (TF-IDF), `hybrid` (combined)
+
+### `tpt minimize` — Minimize a proof
+
+```bash
 tpt minimize --file proof.lean
+```
 
-# Audit a proof
+### `tpt audit` — Audit a proof for safety
+
+```bash
 tpt audit "add_zero" --axioms "Nat.add_zero" --sorry-resolution
+```
 
-# Check sorry bounties
+### `tpt bounties` — Manage sorry bounties
+
+```bash
 tpt bounties --file bounties.json
+```
 
-# Show version
+### `tpt version` — Show version
+
+```bash
 tpt version
 ```
 

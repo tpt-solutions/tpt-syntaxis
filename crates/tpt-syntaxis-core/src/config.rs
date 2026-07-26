@@ -49,6 +49,12 @@ pub struct SearchConfig {
     pub max_branches: usize,
     pub beam_width: usize,
     pub timeout_seconds: u64,
+    #[serde(default = "default_initial_goal")]
+    pub initial_goal: String,
+}
+
+fn default_initial_goal() -> String {
+    "1 + 1 = 2".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -103,6 +109,7 @@ impl Default for Config {
                 max_branches: 16,
                 beam_width: 5,
                 timeout_seconds: 300,
+                initial_goal: "1 + 1 = 2".to_string(),
             },
             publish: PublishConfig {
                 mathlib_repo: "leanprover-community/mathlib4".to_string(),

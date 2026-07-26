@@ -15,4 +15,3 @@ categories = ["mathematics", "development-tools"]
 
 [dependencies]
 serde = { workspace = true }
-serde_json = { workspace = true }

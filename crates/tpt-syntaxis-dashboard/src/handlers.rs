@@ -1,8 +1,14 @@
-use axum::extract::Path;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::response::{Html, IntoResponse};
+use axum::response::{Html, IntoResponse, Redirect};
+use axum::Form;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use tpt_syntaxis_core::{BackendMode, Config};
 
+use crate::data_store::DataStore;
+use crate::search_controller::SearchController;
+use crate::security::ApiKeyStore;
 use crate::templates;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -16,98 +22,124 @@ pub struct Theorem {
     pub created_at: String,
 }
 
-// Placeholder data store - in production, this would be a database
-fn mock_theorems() -> Vec<Theorem> {
-    vec![
-        Theorem {
-            id: "1".to_string(),
-            name: "add_zero".to_string(),
-            statement: "theorem add_zero (a : Nat) : a + 0 = a".to_string(),
-            proof: "simp [Nat.add_zero]".to_string(),
-            significance: "Trivial".to_string(),
-            status: "pending".to_string(),
-            created_at: "2026-07-25".to_string(),
-        },
-        Theorem {
-            id: "2".to_string(),
-            name: "mul_one".to_string(),
-            statement: "theorem mul_one (a : Nat) : a * 1 = a".to_string(),
-            proof: "simp [Nat.mul_one]".to_string(),
-            significance: "Trivial".to_string(),
-            status: "pending".to_string(),
-            created_at: "2026-07-25".to_string(),
-        },
-        Theorem {
-            id: "3".to_string(),
-            name: "sorry_resolved_1".to_string(),
-            statement: "theorem lattice_antisymm (a b : Prop) (h1 : a → b) (h2 : b → a) : a ↔ b".to_string(),
-            proof: "constructor\n  exact h1\n  exact h2".to_string(),
-            significance: "Open Problem".to_string(),
-            status: "pending".to_string(),
-            created_at: "2026-07-25".to_string(),
-        },
-    ]
+pub type AppState = Arc<(DataStore, ApiKeyStore, SearchController, Config)>;
+
+fn find_theorem(store: &DataStore, id: &str) -> Option<Theorem> {
+    store.find_theorem(id)
 }
 
-pub async fn index() -> impl IntoResponse {
-    let theorems = mock_theorems();
-    let stats = crate::handlers::compute_stats(&theorems);
-    Html(templates::index_page(&theorems, &stats))
+// ── Pages ──
+
+pub async fn index(State(state): State<AppState>) -> impl IntoResponse {
+    let (store, api_key, _, _) = &*state;
+    let theorems = store.load_theorems();
+    let stats = compute_stats(&theorems);
+    let progress = store.get_progress();
+    let key_masked = api_key.masked_key();
+    let key_configured = api_key.is_configured();
+    Html(templates::index_page(&theorems, &stats, &progress, &key_masked, key_configured))
 }
 
-pub async fn theorems() -> impl IntoResponse {
-    let theorems = mock_theorems();
+pub async fn theorems(State(state): State<AppState>) -> impl IntoResponse {
+    let theorems = state.0.load_theorems();
     Html(templates::theorems_page(&theorems))
 }
 
-pub async fn theorem_detail(Path(id): Path<String>) -> Result<impl IntoResponse, StatusCode> {
-    let theorems = mock_theorems();
-    let theorem = theorems
-        .iter()
-        .find(|t| t.id == id)
-        .ok_or(StatusCode::NOT_FOUND)?;
-    Ok(Html(templates::theorem_detail_page(theorem)))
+pub async fn theorem_detail(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, StatusCode> {
+    let theorem = find_theorem(&state.0, &id).ok_or(StatusCode::NOT_FOUND)?;
+    Ok(Html(templates::theorem_detail_page(&theorem)))
 }
 
-pub async fn accept_theorem(Path(id): Path<String>) -> Result<impl IntoResponse, StatusCode> {
-    // In production, this would update the database
-    tracing::info!("Accepted theorem {}", id);
-    Ok::<_, StatusCode>((
-        StatusCode::SEE_OTHER,
-        [("HX-Redirect", format!("/theorems/{}", id))],
-    ))
+// ── Search Control ──
+
+#[derive(Deserialize)]
+pub struct SearchForm {
+    pub backend: String,
+    #[serde(default = "default_goal")]
+    pub goal: String,
 }
 
-pub async fn reject_theorem(Path(id): Path<String>) -> Result<impl IntoResponse, StatusCode> {
-    tracing::info!("Rejected theorem {}", id);
-    Ok::<_, StatusCode>((
-        StatusCode::SEE_OTHER,
-        [("HX-Redirect", format!("/theorems/{}", id))],
-    ))
+fn default_goal() -> String {
+    "1 + 1 = 2".to_string()
 }
 
-pub async fn flag_for_submission(Path(id): Path<String>) -> Result<impl IntoResponse, StatusCode> {
-    tracing::info!("Flagged theorem {} for submission", id);
-    Ok::<_, StatusCode>((
-        StatusCode::SEE_OTHER,
-        [("HX-Redirect", format!("/theorems/{}", id))],
-    ))
+pub async fn start_search(
+    State(state): State<AppState>,
+    Form(form): Form<SearchForm>,
+) -> Redirect {
+    let (store, _, search, base_config) = &*state;
+
+    let mode = match form.backend.as_str() {
+        "symbolic" => BackendMode::Symbolic,
+        "ai" => BackendMode::Ai,
+        "hybrid" => BackendMode::Hybrid,
+        _ => BackendMode::Symbolic,
+    };
+
+    let mode_name = form.backend.clone();
+    let mut config = base_config.clone();
+    config.discovery.backend = mode;
+    config.search.initial_goal = form.goal;
+
+    let max_iter = config.search.max_branches * 100;
+    let mut progress = store.get_progress();
+    progress.running = true;
+    progress.mode = mode_name;
+    progress.iterations = 0;
+    progress.max_iterations = max_iter;
+    progress.states_explored = 0;
+    progress.branches_pruned = 0;
+    store.update_progress(progress);
+
+    search.start(config).await;
+    Redirect::to("/")
 }
 
-pub async fn stats() -> impl IntoResponse {
-    let theorems = mock_theorems();
-    let stats = compute_stats(&theorems);
-    Html(templates::stats_page(&stats))
+pub async fn stop_search(State(state): State<AppState>) -> Redirect {
+    let (store, _, search, _) = &*state;
+    search.stop().await;
+    let mut progress = store.get_progress();
+    progress.running = false;
+    store.update_progress(progress);
+    Redirect::to("/")
 }
 
-pub async fn minimized_proof(Path(id): Path<String>) -> Result<Html<String>, StatusCode> {
-    let theorems = mock_theorems();
-    let theorem = theorems
-        .iter()
-        .find(|t| t.id == id)
-        .ok_or(StatusCode::NOT_FOUND)?;
+// ── Actions ──
 
-    // Run minimizer on the proof
+pub async fn accept_theorem(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Redirect, StatusCode> {
+    state.0.update_theorem_status(&id, "accepted");
+    Ok(Redirect::to(&format!("/theorems/{}", id)))
+}
+
+pub async fn reject_theorem(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Redirect, StatusCode> {
+    state.0.update_theorem_status(&id, "rejected");
+    Ok(Redirect::to(&format!("/theorems/{}", id)))
+}
+
+pub async fn flag_for_submission(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Redirect, StatusCode> {
+    state.0.update_theorem_status(&id, "flagged");
+    Ok(Redirect::to(&format!("/theorems/{}", id)))
+}
+
+// ── HTMX Fragments ──
+
+pub async fn minimized_proof(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Html<String>, StatusCode> {
+    let theorem = find_theorem(&state.0, &id).ok_or(StatusCode::NOT_FOUND)?;
     let proof = tpt_syntaxis_minimize::TacticProof::parse(&format!(
         "{} := by\n{}",
         theorem.statement, theorem.proof
@@ -116,23 +148,20 @@ pub async fn minimized_proof(Path(id): Path<String>) -> Result<Html<String>, Sta
     let result = minimizer.minimize(&proof).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(Html(format!(
-        "<div style=\"font-size:0.85rem;color:#94a3b8;margin-bottom:0.5rem\">{}/{} steps ({:.0}% compressed)</div><pre style=\"margin:0;white-space:pre-wrap\">{}</pre>",
-        result.minimized_steps,
+        r#"<div style="font-size:0.85rem;color:#94a3b8;margin-bottom:0.5rem">{}→{} steps ({:.0}% compressed)</div><pre style="margin:0;white-space:pre-wrap">{}</pre>"#,
         result.original_steps,
+        result.minimized_steps,
         (1.0 - result.compression_ratio) * 100.0,
         result.compressed_proof.to_lean(),
     )))
 }
 
-pub async fn mathlib_diff(Path(id): Path<String>) -> Result<Html<String>, StatusCode> {
-    let theorems = mock_theorems();
-    let theorem = theorems
-        .iter()
-        .find(|t| t.id == id)
-        .ok_or(StatusCode::NOT_FOUND)?;
-
-    // Show diff: what would be added/changed
-    let diff_html = format!(
+pub async fn mathlib_diff(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Html<String>, StatusCode> {
+    let theorem = find_theorem(&state.0, &id).ok_or(StatusCode::NOT_FOUND)?;
+    Ok(Html(format!(
         r#"<div style="font-family:monospace;font-size:0.85rem">
 <div style="color:#4ade80">+ theorem {} := by</div>
 <div style="color:#4ade80">+   {}</div>
@@ -140,52 +169,14 @@ pub async fn mathlib_diff(Path(id): Path<String>) -> Result<Html<String>, Status
 </div>"#,
         theorem.name,
         theorem.proof.replace('\n', "\n+   "),
-    );
-
-    Ok(Html(diff_html))
+    )))
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DashboardStats {
-    pub total: usize,
-    pub pending: usize,
-    pub accepted: usize,
-    pub rejected: usize,
-    pub flagged: usize,
-    pub trivial: usize,
-    pub novel: usize,
-    pub open_problem: usize,
-}
-
-fn compute_stats(theorems: &[Theorem]) -> DashboardStats {
-    DashboardStats {
-        total: theorems.len(),
-        pending: theorems.iter().filter(|t| t.status == "pending").count(),
-        accepted: theorems.iter().filter(|t| t.status == "accepted").count(),
-        rejected: theorems.iter().filter(|t| t.status == "rejected").count(),
-        flagged: theorems.iter().filter(|t| t.status == "flagged").count(),
-        trivial: theorems
-            .iter()
-            .filter(|t| t.significance == "Trivial")
-            .count(),
-        novel: theorems
-            .iter()
-            .filter(|t| t.significance.contains("Novel"))
-            .count(),
-        open_problem: theorems
-            .iter()
-            .filter(|t| t.significance == "Open Problem")
-            .count(),
-    }
-}
-
-pub async fn theorem_profile(Path(id): Path<String>) -> Result<Html<String>, StatusCode> {
-    let theorems = mock_theorems();
-    let theorem = theorems
-        .iter()
-        .find(|t| t.id == id)
-        .ok_or(StatusCode::NOT_FOUND)?;
-
+pub async fn theorem_profile(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Html<String>, StatusCode> {
+    let theorem = find_theorem(&state.0, &id).ok_or(StatusCode::NOT_FOUND)?;
     let proof = tpt_syntaxis_minimize::TacticProof::parse(&format!(
         "{} := by\n{}",
         theorem.statement, theorem.proof
@@ -229,32 +220,29 @@ pub async fn theorem_profile(Path(id): Path<String>) -> Result<Html<String>, Sta
     )))
 }
 
-pub async fn proof_tree(Path(id): Path<String>) -> Result<Html<String>, StatusCode> {
-    let theorems = mock_theorems();
-    let theorem = theorems
-        .iter()
-        .find(|t| t.id == id)
-        .ok_or(StatusCode::NOT_FOUND)?;
-
+pub async fn proof_tree(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Html<String>, StatusCode> {
+    let theorem = find_theorem(&state.0, &id).ok_or(StatusCode::NOT_FOUND)?;
     let proof = tpt_syntaxis_minimize::TacticProof::parse(&format!(
         "{} := by\n{}",
         theorem.statement, theorem.proof
     ));
     let tree = tpt_syntaxis_viz::ProofTree::from_tactic_proof(&proof);
     let ascii = tree.to_ascii();
-
     Ok(Html(format!(
         r#"<pre style="font-family:monospace;font-size:0.85rem;color:#e2e8f0;white-space:pre-wrap">{}</pre>"#,
         ascii.replace('<', "&lt;").replace('>', "&gt;")
     )))
 }
 
-pub async fn tactic_suggestions(Path(id): Path<String>) -> Result<Html<String>, StatusCode> {
-    let theorems = mock_theorems();
-    let theorem = theorems
-        .iter()
-        .find(|t| t.id == id)
-        .ok_or(StatusCode::NOT_FOUND)?;
+pub async fn tactic_suggestions(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Html<String>, StatusCode> {
+    let theorem = find_theorem(&state.0, &id).ok_or(StatusCode::NOT_FOUND)?;
+    let theorems = state.0.load_theorems();
 
     let mut index = tpt_syntaxis_extract::MathlibIndex::new();
     for t in &theorems {
@@ -293,58 +281,103 @@ pub async fn tactic_suggestions(Path(id): Path<String>) -> Result<Html<String>, 
         })
         .collect();
 
-    Ok(Html(format!(
-        r#"<div style="font-size:0.85rem">
-<h3 style="color:#38bdf8;margin-bottom:0.5rem">Suggested Tactics</h3>
-{}
-</div>"#,
-        if recs_html.is_empty() {
-            "<div style='color:#94a3b8'>No suggestions available</div>".to_string()
-        } else {
+    Ok(Html(if recs_html.is_empty() {
+        "<div style='color:#94a3b8;padding:1rem'>No suggestions available — add more theorems to the index</div>".to_string()
+    } else {
+        format!(
+            r#"<div style="font-size:0.85rem"><h3 style="color:#38bdf8;margin-bottom:0.5rem">Suggested Tactics</h3>{}</div>"#,
             recs_html
-        }
-    )))
+        )
+    }))
 }
 
 pub async fn coverage() -> impl IntoResponse {
     let index = tpt_syntaxis_extract::MathlibIndex::new();
     let analyzer = tpt_syntaxis_coverage::CoverageAnalyzer::new(&index, vec![]);
     let report = analyzer.analyze();
+    Html(templates::coverage_page(&report))
+}
 
-    Html(format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Coverage - TPT Syntaxis</title>
-    <style>
-        * {{ margin: 0; padding: 0; box-sizing: border-box; }}
-        body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; }}
-        .container {{ max-width: 800px; margin: 0 auto; padding: 2rem; }}
-        h1 {{ color: #38bdf8; margin-bottom: 1rem; }}
-        .card {{ background: #1e293b; padding: 1.5rem; border-radius: 8px; margin-bottom: 1rem; }}
-        .stat-row {{ display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid #334155; }}
-        a {{ color: #38bdf8; text-decoration: none; }}
-    </style>
-</head>
-<body>
-    <div class="container">
-        <a href="/">&larr; Back to Dashboard</a>
-        <h1>Mathlib Coverage</h1>
-        <div class="card">
-            <div class="stat-row"><span>Total Theorems</span><span>{}</span></div>
-            <div class="stat-row"><span>Proven</span><span>{}</span></div>
-            <div class="stat-row"><span>Sorry Count</span><span>{}</span></div>
-            <div class="stat-row"><span>Coverage</span><span>{:.1}%</span></div>
-        </div>
-        <p style="color:#94a3b8;margin-top:1rem">Coverage data will be populated when Mathlib is scanned.</p>
-    </div>
-</body>
-</html>"#,
-        report.total_theorems,
-        report.proven_theorems,
-        report.sorry_count,
-        report.overall_coverage_pct
-    ))
+pub async fn stats(State(state): State<AppState>) -> impl IntoResponse {
+    let theorems = state.0.load_theorems();
+    let stats = compute_stats(&theorems);
+    Html(templates::stats_page(&stats))
+}
+
+// ── Progress ──
+
+pub async fn progress(State(state): State<AppState>) -> impl IntoResponse {
+    let progress = state.0.get_progress();
+    Json(progress)
+}
+
+struct Json<T: Serialize>(T);
+
+impl<T: Serialize> IntoResponse for Json<T> {
+    fn into_response(self) -> axum::response::Response {
+        let body = serde_json::to_string(&self.0).unwrap_or_default();
+        (
+            [("content-type", "application/json")],
+            body,
+        )
+            .into_response()
+    }
+}
+
+// ── Settings ──
+
+#[derive(Deserialize)]
+pub struct ApiKeyForm {
+    pub api_key: String,
+}
+
+pub async fn settings_page(State(state): State<AppState>) -> impl IntoResponse {
+    let (_, api_key, _, _) = &*state;
+    let key_masked = api_key.masked_key();
+    let key_configured = api_key.is_configured();
+    Html(templates::settings_page(&key_masked, key_configured))
+}
+
+pub async fn update_api_key(
+    State(state): State<AppState>,
+    Form(form): Form<ApiKeyForm>,
+) -> Result<Redirect, (StatusCode, String)> {
+    let (_, api_key, _, _) = &*state;
+    api_key.set_key(&form.api_key).map_err(|e| {
+        (StatusCode::BAD_REQUEST, e)
+    })?;
+    Ok(Redirect::to("/settings"))
+}
+
+// ── Helpers ──
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DashboardStats {
+    pub total: usize,
+    pub pending: usize,
+    pub accepted: usize,
+    pub rejected: usize,
+    pub flagged: usize,
+    pub trivial: usize,
+    pub novel: usize,
+    pub open_problem: usize,
+}
+
+pub fn compute_stats(theorems: &[Theorem]) -> DashboardStats {
+    DashboardStats {
+        total: theorems.len(),
+        pending: theorems.iter().filter(|t| t.status == "pending").count(),
+        accepted: theorems.iter().filter(|t| t.status == "accepted").count(),
+        rejected: theorems.iter().filter(|t| t.status == "rejected").count(),
+        flagged: theorems.iter().filter(|t| t.status == "flagged").count(),
+        trivial: theorems.iter().filter(|t| t.significance == "Trivial").count(),
+        novel: theorems
+            .iter()
+            .filter(|t| t.significance.contains("Novel"))
+            .count(),
+        open_problem: theorems
+            .iter()
+            .filter(|t| t.significance == "Open Problem")
+            .count(),
+    }
 }

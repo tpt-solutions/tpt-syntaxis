@@ -17,6 +17,7 @@ max_tokens = 1024
 max_branches = 16
 beam_width = 5
 timeout_seconds = 300
+initial_goal = "1 + 1 = 2"
 
 [publish]
 mathlib_repo = "leanprover-community/mathlib4"

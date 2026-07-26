@@ -15,8 +15,3 @@ categories = ["mathematics"]
 
 [dependencies]
 serde = { workspace = true }
-serde_json = { workspace = true }
-thiserror = { workspace = true }
-tracing = { workspace = true }
-anyhow = { workspace = true }
-tpt-syntaxis-extract = { path = "../tpt-syntaxis-extract", version = "0.1.0" }

@@ -17,4 +17,3 @@ categories = ["development-tools", "mathematics"]
 tpt-syntaxis-minimize = { path = "../tpt-syntaxis-minimize", version = "0.1.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
-chrono = { workspace = true }

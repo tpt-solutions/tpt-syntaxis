@@ -1,10 +1,19 @@
+mod data_store;
 mod handlers;
+mod security;
+mod search_controller;
 mod templates;
 
 use anyhow::Result;
-use axum::{routing::get, Router};
+use axum::{routing::{get, post}, Router};
+use std::sync::Arc;
 use tracing_subscriber::EnvFilter;
 use tpt_syntaxis_core::Config;
+
+use crate::data_store::DataStore;
+use crate::handlers::AppState;
+use crate::search_controller::SearchController;
+use crate::security::ApiKeyStore;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -20,23 +29,40 @@ async fn main() -> Result<()> {
         Config::default()
     };
 
-    let host = &config.dashboard.host;
-    let port = config.dashboard.port;
+    let data_dir = std::path::Path::new("data");
+    let store = DataStore::new(data_dir);
+    let api_key = ApiKeyStore::new(data_dir);
+    let search = SearchController::new();
+    let state: AppState = Arc::new((store, api_key, search, config));
+
+    let host = &state.3.dashboard.host.clone();
+    let port = state.3.dashboard.port;
 
     let app = Router::new()
+        // Pages
         .route("/", get(handlers::index))
         .route("/theorems", get(handlers::theorems))
         .route("/theorems/:id", get(handlers::theorem_detail))
-        .route("/theorems/:id/accept", get(handlers::accept_theorem))
-        .route("/theorems/:id/reject", get(handlers::reject_theorem))
-        .route("/theorems/:id/flag", get(handlers::flag_for_submission))
+        .route("/settings", get(handlers::settings_page))
+        .route("/coverage", get(handlers::coverage))
+        .route("/stats", get(handlers::stats))
+        // Actions
+        .route("/theorems/:id/accept", post(handlers::accept_theorem))
+        .route("/theorems/:id/reject", post(handlers::reject_theorem))
+        .route("/theorems/:id/flag", post(handlers::flag_for_submission))
+        .route("/settings/api-key", post(handlers::update_api_key))
+        // Search control
+        .route("/search/start", post(handlers::start_search))
+        .route("/search/stop", post(handlers::stop_search))
+        // HTMX fragments
         .route("/theorems/:id/minimized", get(handlers::minimized_proof))
         .route("/theorems/:id/diff", get(handlers::mathlib_diff))
         .route("/theorems/:id/profile", get(handlers::theorem_profile))
         .route("/theorems/:id/tree", get(handlers::proof_tree))
         .route("/theorems/:id/suggest", get(handlers::tactic_suggestions))
-        .route("/coverage", get(handlers::coverage))
-        .route("/stats", get(handlers::stats));
+        // API
+        .route("/api/progress", get(handlers::progress))
+        .with_state(state);
 
     let addr = format!("{}:{}", host, port);
     tracing::info!("Dashboard listening on http://{}", addr);

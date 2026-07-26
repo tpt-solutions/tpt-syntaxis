@@ -205,8 +205,8 @@ Crates: `tpt-syntaxis-publish`, `tpt-syntaxis-dashboard`
 - [x] `tpt-syntaxis-coverage`: Mathlib coverage analysis, sorry density, dependency graph
 - [x] `tpt-syntaxis-suggest`: Tactic recommendation engine from similar theorems
 - [x] `tpt-syntaxis-crossprove`: Lean/Coq/Isabelle proof translation
-- [ ] Dashboard updates: profile/tree/suggest/coverage routes
-- [ ] New examples: tactic_profile, proof_tree, coverage_report, recommend_tactics, translate_proof
+- [x] Dashboard updates: profile/tree/suggest/coverage routes
+- [x] New examples: tactic_profile, proof_tree, coverage_report, recommend_tactics, translate_proof
 
 ---
 

@@ -83,7 +83,7 @@ async fn main() -> Result<()> {
             println!("Solving: {}", goal);
             println!("Mode: {}", mode);
 
-            use tpt_syntaxis_core::backend::{backend_from_mode, DiscoveryBackend};
+            use tpt_syntaxis_core::backend::backend_from_mode;
             use tpt_syntaxis_core::config::BackendMode;
             use tpt_syntaxis_bridge::LeanTacticState;
 
@@ -113,9 +113,6 @@ async fn main() -> Result<()> {
 
         Commands::Search { query, mode, top_k } => {
             println!("Search: '{}' (mode: {}, top_k: {})", query, mode, top_k);
-
-            let mut index = tpt_syntaxis_extract::MathlibIndex::new();
-            // In real usage, load from a file
             println!("(No index loaded — use --file to specify a Mathlib index)");
         }
 

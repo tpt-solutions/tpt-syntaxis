@@ -5,6 +5,7 @@ pub mod search;
 pub mod openrouter;
 pub mod orchestrator;
 pub mod parallel;
+pub mod discovery_output;
 
 pub use config::{Config, BackendMode};
 pub use backend::{DiscoveryBackend, StateEvaluation};
@@ -13,3 +14,4 @@ pub use search::{MctsSearch, MctsConfig, BeamSearch, SearchResult, Transposition
 pub use openrouter::OpenRouterClient;
 pub use orchestrator::Orchestrator;
 pub use parallel::ParallelSearch;
+pub use discovery_output::{DiscoveryWriter, DiscoveryRecord, ProgressRecord};

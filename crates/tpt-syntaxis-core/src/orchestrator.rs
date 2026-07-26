@@ -1,26 +1,43 @@
 use anyhow::Result;
+use std::path::Path;
 use tracing::info;
 
 use crate::backend::backend_from_mode;
 use crate::compass::SearchCompass;
 use crate::config::{BackendMode, Config};
+use crate::discovery_output::DiscoveryWriter;
 use crate::openrouter::OpenRouterClient;
 use crate::search::{BeamSearch, MctsSearch};
 
 pub struct Orchestrator {
     config: Config,
+    writer: DiscoveryWriter,
 }
 
 impl Orchestrator {
     pub async fn new(config: Config) -> Result<Self> {
-        Ok(Self { config })
+        let data_dir = Path::new("data");
+        let writer = DiscoveryWriter::new(data_dir);
+        Ok(Self { config, writer })
+    }
+
+    fn initial_state(&self) -> tpt_syntaxis_bridge::LeanTacticState {
+        tpt_syntaxis_bridge::LeanTacticState {
+            goals: vec![tpt_syntaxis_bridge::LeanGoal {
+                name: None,
+                hypothesis: vec![],
+                target: self.config.search.initial_goal.clone(),
+            }],
+            messages: vec![],
+            tactic_pos: None,
+        }
     }
 
     pub async fn run(&self) -> Result<()> {
-        info!(
-            "TPT Syntaxis starting in {:?} mode",
-            self.config.discovery.backend
-        );
+        let mode_name = format!("{:?}", self.config.discovery.backend).to_lowercase();
+        info!("TPT Syntaxis starting in {} mode", mode_name);
+
+        self.writer.mark_search_started(&mode_name, self.config.search.max_branches * 100);
 
         match &self.config.discovery.backend {
             BackendMode::Symbolic => {
@@ -44,8 +61,21 @@ impl Orchestrator {
         let backend = backend_from_mode(&BackendMode::Symbolic);
         let search = BeamSearch::new(backend, self.config.search.beam_width, 100);
 
-        let initial = tpt_syntaxis_bridge::LeanTacticState::default();
+        let initial = self.initial_state();
+        let goal = &self.config.search.initial_goal;
+        info!("Symbolic search targeting goal: {}", goal);
         let result = search.search(&initial).await?;
+
+        if result.success && !result.proof.is_empty() {
+            self.writer.write_discovery(
+                &format!("symbolic_{}", goal.replace(' ', "_").replace('+', "plus").replace('=', "eq")),
+                &format!("Proved by symbolic search: {}", goal),
+                &result.proof,
+                "NovelButSimple",
+            );
+        }
+
+        self.writer.mark_search_finished(&result, "symbolic", 100);
 
         info!(
             "Symbolic search complete: success={}, explored={}, pruned={}",
@@ -60,13 +90,33 @@ impl Orchestrator {
             &self.config.ai.openrouter.base_url,
         );
 
+        let goal = &self.config.search.initial_goal;
         let suggestions = client
             .suggest_tactics(
                 &self.config.ai.openrouter.tactic_model,
-                "Goal: 1 + 1 = 2",
+                &format!("Goal: {}", goal),
                 5,
             )
             .await?;
+
+        if !suggestions.is_empty() {
+            self.writer.write_discovery(
+                &format!("ai_{}", goal.replace(' ', "_").replace('+', "plus").replace('=', "eq")),
+                &format!("AI-suggested tactics for: {}", goal),
+                &suggestions,
+                "NovelButSimple",
+            );
+        }
+
+        let fake_result = crate::search::SearchResult {
+            success: !suggestions.is_empty(),
+            proof: suggestions.clone(),
+            states_explored: 1,
+            branches_pruned: 0,
+            iterations: 1,
+            elapsed_ms: 0,
+        };
+        self.writer.mark_search_finished(&fake_result, "ai", 1);
 
         info!("AI suggested tactics: {:?}", suggestions);
         Ok(())
@@ -84,20 +134,31 @@ impl Orchestrator {
         );
 
         let backend = backend_from_mode(&BackendMode::Hybrid);
+        let max_iter = self.config.search.max_branches * 100;
 
-        // Run MCTS with compass guidance
-        let mcts = MctsSearch::new(backend, self.config.search.max_branches * 100);
-        let initial = tpt_syntaxis_bridge::LeanTacticState::default();
+        let mcts = MctsSearch::new(backend, max_iter);
+        let initial = self.initial_state();
+        let goal = &self.config.search.initial_goal;
+        info!("Hybrid search targeting goal: {}", goal);
         let result = mcts.search(&initial).await?;
+
+        if result.success && !result.proof.is_empty() {
+            self.writer.write_discovery(
+                &format!("hybrid_{}", goal.replace(' ', "_").replace('+', "plus").replace('=', "eq")),
+                &format!("Discovered by hybrid MCTS search: {}", goal),
+                &result.proof,
+                "NovelAndDeep",
+            );
+        }
+
+        self.writer.mark_search_finished(&result, "hybrid", max_iter);
 
         info!(
             "Hybrid search complete: success={}, explored={}, pruned={}",
             result.success, result.states_explored, result.branches_pruned
         );
 
-        // Compass is available for offline analysis
         drop(compass);
-
         Ok(())
     }
 

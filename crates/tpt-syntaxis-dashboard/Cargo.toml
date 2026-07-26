@@ -19,15 +19,16 @@ path = "src/main.rs"
 
 [dependencies]
 tpt-syntaxis-core = { path = "../tpt-syntaxis-core", version = "0.1.0" }
-tpt-syntaxis-audit = { path = "../tpt-syntaxis-audit", version = "0.1.0" }
 tpt-syntaxis-minimize = { path = "../tpt-syntaxis-minimize", version = "0.1.0" }
+tpt-syntaxis-profile = { path = "../tpt-syntaxis-profile", version = "0.1.0" }
+tpt-syntaxis-viz = { path = "../tpt-syntaxis-viz", version = "0.1.0" }
+tpt-syntaxis-extract = { path = "../tpt-syntaxis-extract", version = "0.1.0" }
+tpt-syntaxis-suggest = { path = "../tpt-syntaxis-suggest", version = "0.1.0" }
+tpt-syntaxis-coverage = { path = "../tpt-syntaxis-coverage", version = "0.1.0" }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-thiserror = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 anyhow = { workspace = true }
 axum = { version = "0.7", features = ["macros"] }
-askama = { version = "0.12", features = ["with-axum"] }
-tower-http = { version = "0.5", features = ["fs", "trace"] }

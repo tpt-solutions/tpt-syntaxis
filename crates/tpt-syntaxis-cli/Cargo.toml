@@ -25,7 +25,6 @@ tpt-syntaxis-audit = { path = "../tpt-syntaxis-audit", version = "0.1.0" }
 tpt-syntaxis-minimize = { path = "../tpt-syntaxis-minimize", version = "0.1.0" }
 tpt-syntaxis-publish = { path = "../tpt-syntaxis-publish", version = "0.1.0" }
 tokio = { workspace = true }
-serde_json = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 anyhow = { workspace = true }
