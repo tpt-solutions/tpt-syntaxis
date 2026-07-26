@@ -12,24 +12,13 @@ pub struct IndexEntry {
     pub tags: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct MathlibIndex {
     pub entries: Vec<IndexEntry>,
     pub total_namespaces: usize,
     pub total_theorems: usize,
     #[serde(skip)]
     vector_index: Option<VectorIndex>,
-}
-
-impl Default for MathlibIndex {
-    fn default() -> Self {
-        Self {
-            entries: Vec::new(),
-            total_namespaces: 0,
-            total_theorems: 0,
-            vector_index: None,
-        }
-    }
 }
 
 impl MathlibIndex {

@@ -41,6 +41,12 @@ pub struct Minimizer {
     power_tactics: Vec<String>,
 }
 
+impl Default for Minimizer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Minimizer {
     pub fn new() -> Self {
         Self {

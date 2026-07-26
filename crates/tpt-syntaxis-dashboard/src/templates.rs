@@ -125,7 +125,7 @@ pub fn index_page(
     let theorems_html: String = if theorems.is_empty() {
         r#"<div style="color:#94a3b8;padding:2rem;text-align:center">No discoveries yet. Start the search engine to begin.</div>"#.to_string()
     } else {
-        theorems.iter().map(|t| theorem_card(t)).collect::<Vec<_>>().join("\n")
+        theorems.iter().map(theorem_card).collect::<Vec<_>>().join("\n")
     };
 
     format!(

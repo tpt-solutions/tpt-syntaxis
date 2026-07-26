@@ -144,15 +144,15 @@ async fn main() -> Result<()> {
             };
 
             let auditor = tpt_syntaxis_audit::Auditor::new();
-            let result = auditor.audit(
-                &name,
-                &format!("theorem {}", name),
-                "",
-                &axiom_list,
-                1,
-                sorry_resolution,
-                true,
-            );
+            let result = auditor.audit(tpt_syntaxis_audit::AuditParams {
+                theorem_name: &name,
+                statement: &format!("theorem {}", name),
+                proof_text: "",
+                axioms: &axiom_list,
+                proof_steps: 1,
+                is_sorry_resolution: sorry_resolution,
+                is_kernel_verified: true,
+            });
 
             println!("Audit: {}", name);
             println!("  Passed: {}", result.passed);

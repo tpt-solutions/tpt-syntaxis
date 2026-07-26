@@ -17,6 +17,12 @@ pub struct SatSolver {
     clauses: Vec<Vec<Literal>>,
 }
 
+impl Default for SatSolver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SatSolver {
     pub fn new() -> Self {
         Self { clauses: vec![] }

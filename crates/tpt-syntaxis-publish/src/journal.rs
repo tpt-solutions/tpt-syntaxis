@@ -9,6 +9,12 @@ pub enum Journal {
 
 pub struct JournalFormatter;
 
+impl Default for JournalFormatter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl JournalFormatter {
     pub fn new() -> Self {
         Self

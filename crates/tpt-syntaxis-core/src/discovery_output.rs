@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::search::SearchResult;
 
@@ -30,10 +30,11 @@ pub struct ProgressRecord {
     pub started_at: Option<String>,
 }
 
+#[derive(Clone)]
 pub struct DiscoveryWriter {
     discoveries_path: PathBuf,
     progress_path: PathBuf,
-    counter: Mutex<u64>,
+    counter: Arc<Mutex<u64>>,
 }
 
 impl DiscoveryWriter {
@@ -42,7 +43,15 @@ impl DiscoveryWriter {
         Self {
             discoveries_path: data_dir.join("discoveries.jsonl"),
             progress_path: data_dir.join("progress.json"),
-            counter: Mutex::new(0),
+            counter: Arc::new(Mutex::new(0)),
+        }
+    }
+
+    pub fn clone(&self) -> Self {
+        Self {
+            discoveries_path: self.discoveries_path.clone(),
+            progress_path: self.progress_path.clone(),
+            counter: Arc::clone(&self.counter),
         }
     }
 
@@ -147,7 +156,7 @@ impl DiscoveryWriter {
         self.update_progress(&progress);
     }
 
-    fn count_discoveries(&self) -> usize {
+    pub fn count_discoveries(&self) -> usize {
         if !self.discoveries_path.exists() {
             return 0;
         }

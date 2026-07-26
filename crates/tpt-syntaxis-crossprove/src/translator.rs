@@ -31,6 +31,12 @@ pub struct CrossProver {
     translator: TacticTranslator,
 }
 
+impl Default for CrossProver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl CrossProver {
     pub fn new() -> Self {
         Self {

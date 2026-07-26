@@ -27,6 +27,12 @@ pub struct SorryBountyBoard {
     entries: Vec<BountyEntry>,
 }
 
+impl Default for SorryBountyBoard {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SorryBountyBoard {
     pub fn new() -> Self {
         Self { entries: vec![] }

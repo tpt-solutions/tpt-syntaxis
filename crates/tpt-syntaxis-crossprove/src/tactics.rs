@@ -1,5 +1,11 @@
 pub struct TacticTranslator;
 
+impl Default for TacticTranslator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TacticTranslator {
     pub fn new() -> Self {
         Self

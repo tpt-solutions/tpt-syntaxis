@@ -3,7 +3,7 @@ use std::collections::HashSet;
 
 /// TF-IDF vector index for semantic search over Mathlib theorems.
 /// No external API calls — fully local, preserves zero-cost symbolic mode.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct VectorIndex {
     /// Vocabulary: term -> index in the vector
     vocabulary: HashMap<String, usize>,
@@ -17,12 +17,7 @@ pub struct VectorIndex {
 
 impl VectorIndex {
     pub fn new() -> Self {
-        Self {
-            vocabulary: HashMap::new(),
-            idf: Vec::new(),
-            vectors: Vec::new(),
-            num_docs: 0,
-        }
+        Self::default()
     }
 
     /// Build the index from a list of (entry_index, text) pairs.
@@ -52,7 +47,7 @@ impl VectorIndex {
             .iter()
             .map(|(term, &count)| (term.clone(), count))
             .collect();
-        vocab.sort_by(|a, b| b.1.cmp(&a.1)); // Sort by frequency (most common first)
+        vocab.sort_by_key(|b| std::cmp::Reverse(b.1)); // Sort by frequency (most common first)
 
         index.vocabulary = vocab
             .iter()

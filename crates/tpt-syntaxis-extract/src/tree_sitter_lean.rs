@@ -25,6 +25,12 @@ pub struct LeanAst {
 /// Falls back to regex-based extraction for basic structures.
 pub struct LeanParser;
 
+impl Default for LeanParser {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl LeanParser {
     pub fn new() -> Self {
         Self

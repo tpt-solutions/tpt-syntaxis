@@ -21,10 +21,28 @@ pub struct AuditResult {
     pub issues: Vec<String>,
 }
 
+/// Parameters for the audit function to avoid too many arguments.
+#[derive(Debug, Clone)]
+pub struct AuditParams<'a> {
+    pub theorem_name: &'a str,
+    pub statement: &'a str,
+    pub proof_text: &'a str,
+    pub axioms: &'a [String],
+    pub proof_steps: usize,
+    pub is_sorry_resolution: bool,
+    pub is_kernel_verified: bool,
+}
+
 pub struct Auditor {
     axiom_checker: AxiomChecker,
     significance_classifier: SignificanceClassifier,
     standard_definitions: Vec<String>,
+}
+
+impl Default for Auditor {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Auditor {
@@ -36,33 +54,25 @@ impl Auditor {
         }
     }
 
-    pub fn audit(
-        &self,
-        theorem_name: &str,
-        statement: &str,
-        proof_text: &str,
-        axioms: &[String],
-        proof_steps: usize,
-        is_sorry_resolution: bool,
-        is_kernel_verified: bool,
-    ) -> AuditResult {
-        let axiom_report = self.axiom_checker.check(axioms);
+    pub fn audit(&self, params: AuditParams<'_>) -> AuditResult {
+        let axiom_report = self.axiom_checker.check(params.axioms);
 
         let uses_deep = self.significance_classifier.uses_deep_strategy(
-            &proof_text
+            &params
+                .proof_text
                 .lines()
                 .map(|l| l.trim().to_string())
                 .collect::<Vec<String>>(),
         );
 
         let significance = self.significance_classifier.classify(
-            proof_steps,
-            is_sorry_resolution,
+            params.proof_steps,
+            params.is_sorry_resolution,
             uses_deep,
             false, // is_known_variant - would need Mathlib index lookup
         );
 
-        let definitions_are_standard = self.check_definitions(statement);
+        let definitions_are_standard = self.check_definitions(params.statement);
 
         let mut issues = Vec::new();
 
@@ -77,22 +87,22 @@ impl Auditor {
             issues.push("Uses non-standard definitions".to_string());
         }
 
-        if !is_kernel_verified {
+        if !params.is_kernel_verified {
             issues.push("Not verified by Lean kernel".to_string());
         }
 
         let audit = ProofAudit {
-            theorem_name: theorem_name.to_string(),
-            statement: statement.to_string(),
-            proof_text: proof_text.to_string(),
+            theorem_name: params.theorem_name.to_string(),
+            statement: params.statement.to_string(),
+            proof_text: params.proof_text.to_string(),
             axiom_report,
             significance,
             definitions_are_standard,
-            is_kernel_verified,
+            is_kernel_verified: params.is_kernel_verified,
         };
 
         AuditResult {
-            passed: issues.is_empty() && is_kernel_verified,
+            passed: issues.is_empty() && params.is_kernel_verified,
             audit,
             issues,
         }
@@ -167,15 +177,15 @@ mod tests {
     #[test]
     fn test_audit_passes() {
         let auditor = Auditor::new();
-        let result = auditor.audit(
-            "add_zero",
-            "theorem add_zero (a : Nat) : a + 0 = a",
-            "simp [Nat.add_zero]",
-            &["Nat.add_zero".to_string()],
-            1,
-            false,
-            true,
-        );
+        let result = auditor.audit(AuditParams {
+            theorem_name: "add_zero",
+            statement: "theorem add_zero (a : Nat) : a + 0 = a",
+            proof_text: "simp [Nat.add_zero]",
+            axioms: &["Nat.add_zero".to_string()],
+            proof_steps: 1,
+            is_sorry_resolution: false,
+            is_kernel_verified: true,
+        });
         assert!(result.passed);
         assert_eq!(result.issues.len(), 0);
     }
@@ -183,15 +193,15 @@ mod tests {
     #[test]
     fn test_audit_fails_on_unsafe() {
         let auditor = Auditor::new();
-        let result = auditor.audit(
-            "test",
-            "theorem test : True",
-            "sorry",
-            &["sorry".to_string()],
-            1,
-            false,
-            true,
-        );
+        let result = auditor.audit(AuditParams {
+            theorem_name: "test",
+            statement: "theorem test : True",
+            proof_text: "sorry",
+            axioms: &["sorry".to_string()],
+            proof_steps: 1,
+            is_sorry_resolution: false,
+            is_kernel_verified: true,
+        });
         assert!(!result.passed);
         assert!(!result.issues.is_empty());
     }

@@ -146,7 +146,7 @@ impl<'a> CoverageAnalyzer<'a> {
 
     pub fn sorry_hotspots(&self, n: usize) -> Vec<FileCoverage> {
         let mut files = self.by_file();
-        files.sort_by(|a, b| b.sorrys.cmp(&a.sorrys));
+        files.sort_by_key(|b| std::cmp::Reverse(b.sorrys));
         files.truncate(n);
         files
     }

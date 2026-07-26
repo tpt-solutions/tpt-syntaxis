@@ -1,13 +1,14 @@
 use anyhow::Result;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 use tracing::info;
 
 use crate::backend::backend_from_mode;
 use crate::compass::SearchCompass;
 use crate::config::{BackendMode, Config};
-use crate::discovery_output::DiscoveryWriter;
+use crate::discovery_output::{DiscoveryWriter, ProgressRecord};
 use crate::openrouter::OpenRouterClient;
-use crate::search::{BeamSearch, MctsSearch};
+use crate::search::{BeamSearch, MctsSearch, ProgressCallback, SearchProgress};
 
 pub struct Orchestrator {
     config: Config,
@@ -64,7 +65,9 @@ impl Orchestrator {
         let initial = self.initial_state();
         let goal = &self.config.search.initial_goal;
         info!("Symbolic search targeting goal: {}", goal);
-        let result = search.search(&initial).await?;
+
+        let progress_callback = self.create_progress_callback("symbolic", 100);
+        let result = search.search_with_progress(&initial, Some(progress_callback)).await?;
 
         if result.success && !result.proof.is_empty() {
             self.writer.write_discovery(
@@ -140,7 +143,9 @@ impl Orchestrator {
         let initial = self.initial_state();
         let goal = &self.config.search.initial_goal;
         info!("Hybrid search targeting goal: {}", goal);
-        let result = mcts.search(&initial).await?;
+
+        let progress_callback = self.create_progress_callback("hybrid", max_iter);
+        let result = mcts.search_with_progress(&initial, Some(progress_callback)).await?;
 
         if result.success && !result.proof.is_empty() {
             self.writer.write_discovery(
@@ -160,6 +165,26 @@ impl Orchestrator {
 
         drop(compass);
         Ok(())
+    }
+
+    fn create_progress_callback(&self, mode: &str, _max_iterations: usize) -> ProgressCallback {
+        let writer = self.writer.clone();
+        let mode = mode.to_string();
+        
+        Arc::new(Mutex::new(Some(Box::new(move |progress: &SearchProgress| {
+            let record = ProgressRecord {
+                running: true,
+                iterations: progress.iteration,
+                max_iterations: progress.max_iterations,
+                states_explored: progress.states_explored,
+                branches_pruned: progress.branches_pruned,
+                discoveries: writer.count_discoveries(),
+                elapsed_ms: progress.elapsed_ms,
+                mode: mode.clone(),
+                started_at: None,
+            };
+            writer.update_progress(&record);
+        }))))
     }
 
     pub fn config(&self) -> &Config {

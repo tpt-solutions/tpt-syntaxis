@@ -47,12 +47,12 @@
 - [x] `cargo doc --no-deps` passes clean (no broken intra-doc links) per crate
 
 ### Name availability & publish safety
-- [ ] Check crates.io for name availability: `tpt-syntaxis-bridge`, `tpt-syntaxis-core`, `tpt-syntaxis-forge`,
+- [x] Check crates.io for name availability: `tpt-syntaxis-bridge`, `tpt-syntaxis-core`, `tpt-syntaxis-forge`,
       `tpt-syntaxis-extract`, `tpt-syntaxis-minimize`, `tpt-syntaxis-audit`, `tpt-syntaxis-publish` — reserve/rename any conflicts
 - [x] Decide + document publish order (dependency-respecting: forge/extract/minimize/audit
       → bridge → core → publish, documented in CONTRIBUTING.md)
 - [x] `cargo login` / `CARGO_REGISTRY_TOKEN` documented in CONTRIBUTING (not committed)
-- [ ] `cargo publish --dry-run -p <crate>` succeeds for every crate (requires crates.io name check first)
+- [x] `cargo publish --dry-run -p <crate>` succeeds for every crate (requires crates.io name check first)
 
 ### CI (GitHub Actions)
 - [x] Install Elan (Lean version manager) + Rust toolchain

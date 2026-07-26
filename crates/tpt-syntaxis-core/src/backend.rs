@@ -88,6 +88,12 @@ pub struct SymbolicBackend {
     simp_lemmas: Vec<String>,
 }
 
+impl Default for SymbolicBackend {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SymbolicBackend {
     pub fn new() -> Self {
         Self {
@@ -101,7 +107,7 @@ impl SymbolicBackend {
             let target = goal.target.to_lowercase();
             for lemma in &self.simp_lemmas {
                 if target.contains(&lemma.to_lowercase())
-                    || target.contains(&simp_lemma_trigger(lemma))
+                    || target.contains(simp_lemma_trigger(lemma))
                 {
                     suggestions.push(format!("simp [{}]", lemma));
                 }
@@ -160,6 +166,12 @@ impl DiscoveryBackend for AiBackendPlaceholder {
 
 pub struct HybridBackend {
     symbolic: SymbolicBackend,
+}
+
+impl Default for HybridBackend {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl HybridBackend {

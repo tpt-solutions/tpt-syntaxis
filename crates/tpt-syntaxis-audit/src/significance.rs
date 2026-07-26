@@ -26,6 +26,12 @@ pub struct SignificanceClassifier {
     deep_indicators: Vec<String>,
 }
 
+impl Default for SignificanceClassifier {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SignificanceClassifier {
     pub fn new() -> Self {
         Self {

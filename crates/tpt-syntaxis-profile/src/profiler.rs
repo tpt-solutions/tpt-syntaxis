@@ -100,7 +100,7 @@ impl Profiler {
 
     pub fn from_proof(proof: &TacticProof) -> Self {
         let mut profiler = Profiler::new(&proof.theorem_name);
-        for (_i, step) in proof.steps.iter().enumerate() {
+        for step in &proof.steps {
             profiler.record_step(
                 &step.tactic,
                 0.0, // No timing data available from parsed proofs

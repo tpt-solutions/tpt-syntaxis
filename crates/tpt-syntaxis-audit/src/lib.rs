@@ -4,4 +4,4 @@ pub mod proof_audit;
 
 pub use axiom_checker::{AxiomChecker, AxiomReport};
 pub use significance::{Significance, SignificanceClassifier};
-pub use proof_audit::{ProofAudit, AuditResult, Auditor};
+pub use proof_audit::{ProofAudit, AuditResult, Auditor, AuditParams};

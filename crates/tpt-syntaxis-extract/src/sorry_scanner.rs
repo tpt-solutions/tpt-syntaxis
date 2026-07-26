@@ -20,7 +20,7 @@ pub fn scan_sorries(root: impl AsRef<Path>) -> Result<Vec<SorryEntry>> {
         .into_iter()
         .filter_map(|e| e.ok())
         .filter(|e| {
-            e.path().extension().map_or(false, |ext| ext == "lean")
+            e.path().extension().is_some_and(|ext| ext == "lean")
         })
     {
         let path = entry.path();
@@ -77,8 +77,8 @@ fn extract_theorem_statement(lines: &[&str], sorry_line: usize) -> String {
         if line.starts_with("theorem ") || line.starts_with("lemma ") || line.starts_with("def ") {
             // Collect from theorem declaration to sorry
             let mut stmt = String::new();
-            for j in i..=sorry_line {
-                stmt.push_str(lines[j]);
+            for line in lines.iter().take(sorry_line + 1).skip(i) {
+                stmt.push_str(line);
                 stmt.push('\n');
             }
             return stmt.trim().to_string();

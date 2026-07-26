@@ -12,6 +12,12 @@ pub struct AxiomChecker {
     dangerous: Vec<String>,
 }
 
+impl Default for AxiomChecker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AxiomChecker {
     pub fn new() -> Self {
         Self {

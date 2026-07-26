@@ -71,10 +71,10 @@ impl Matrix {
             return None;
         }
         let mut result = Matrix::new(self.rows, other.cols);
-        for i in 0..self.rows {
-            for j in 0..other.cols {
-                for k in 0..self.cols {
-                    result.data[i][j] += self.data[i][k] * other.data[k][j];
+        for (i, row) in self.data.iter().enumerate() {
+            for (j, _) in other.data[0].iter().enumerate() {
+                for (k, &row_k) in row.iter().enumerate().take(self.cols) {
+                    result.data[i][j] += row_k * other.data[k][j];
                 }
             }
         }
@@ -99,8 +99,8 @@ pub fn solve_linear_system(a: &Matrix, b: &[f64]) -> Option<Vec<f64>> {
     assert_eq!(n, b.len(), "Dimensions must match");
 
     let mut aug = a.clone();
-    for i in 0..n {
-        aug.data[i].push(b[i]);
+    for (i, row) in aug.data.iter_mut().enumerate().take(n) {
+        row.push(b[i]);
     }
 
     // Forward elimination

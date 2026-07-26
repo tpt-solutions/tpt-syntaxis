@@ -7,7 +7,7 @@ use crate::number_theory;
 /// This function is called from Lean via C-FFI.
 /// The caller must ensure formula_ptr points to valid memory of `len` bytes.
 #[no_mangle]
-pub extern "C" fn rust_sat_solve(formula_ptr: *const u8, len: usize) -> i32 {
+pub unsafe extern "C" fn rust_sat_solve(formula_ptr: *const u8, len: usize) -> i32 {
     let formula = unsafe {
         assert!(!formula_ptr.is_null());
         std::slice::from_raw_parts(formula_ptr, len)
@@ -34,7 +34,7 @@ pub extern "C" fn rust_sat_solve(formula_ptr: *const u8, len: usize) -> i32 {
 /// # Safety
 /// Same safety requirements as `rust_sat_solve`.
 #[no_mangle]
-pub extern "C" fn rust_sat_check(formula_ptr: *const u8, len: usize) -> i32 {
+pub unsafe extern "C" fn rust_sat_check(formula_ptr: *const u8, len: usize) -> i32 {
     rust_sat_solve(formula_ptr, len)
 }
 
@@ -107,7 +107,7 @@ mod tests {
     #[test]
     fn test_ffi_sat_solve() {
         let formula = b"[[\"x\"]]";
-        let result = rust_sat_solve(formula.as_ptr(), formula.len());
+        let result = unsafe { rust_sat_solve(formula.as_ptr(), formula.len()) };
         assert_eq!(result, 1); // Satisfiable
     }
 

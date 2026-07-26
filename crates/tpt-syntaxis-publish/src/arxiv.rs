@@ -12,6 +12,12 @@ pub struct ArxivPaper {
 
 pub struct ArxivFormatter;
 
+impl Default for ArxivFormatter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ArxivFormatter {
     pub fn new() -> Self {
         Self

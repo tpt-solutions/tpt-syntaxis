@@ -1,5 +1,5 @@
 use tpt_syntaxis_audit::{
-    AxiomChecker, SignificanceClassifier, Auditor, Significance,
+    AxiomChecker, SignificanceClassifier, Auditor, Significance, AuditParams,
 };
 
 #[test]
@@ -7,15 +7,15 @@ fn test_full_audit_pipeline() {
     let auditor = Auditor::new();
 
     // Test a safe, verified proof
-    let result = auditor.audit(
-        "add_comm",
-        "theorem add_comm (a b : Nat) : a + b = b + a",
-        "simp [Nat.add_comm]",
-        &["Nat.add_comm".to_string()],
-        1,
-        false,
-        true,
-    );
+    let result = auditor.audit(AuditParams {
+        theorem_name: "add_comm",
+        statement: "theorem add_comm (a b : Nat) : a + b = b + a",
+        proof_text: "simp [Nat.add_comm]",
+        axioms: &["Nat.add_comm".to_string()],
+        proof_steps: 1,
+        is_sorry_resolution: false,
+        is_kernel_verified: true,
+    });
 
     assert!(result.passed);
     assert_eq!(result.audit.significance, Significance::Trivial);
@@ -25,15 +25,15 @@ fn test_full_audit_pipeline() {
 #[test]
 fn test_audit_rejects_unsafe() {
     let auditor = Auditor::new();
-    let result = auditor.audit(
-        "bad_theorem",
-        "theorem bad : True",
-        "sorry",
-        &["sorry".to_string()],
-        1,
-        false,
-        true,
-    );
+    let result = auditor.audit(AuditParams {
+        theorem_name: "bad_theorem",
+        statement: "theorem bad : True",
+        proof_text: "sorry",
+        axioms: &["sorry".to_string()],
+        proof_steps: 1,
+        is_sorry_resolution: false,
+        is_kernel_verified: true,
+    });
 
     assert!(!result.passed);
     assert!(result.issues.iter().any(|i| i.contains("dangerous")));

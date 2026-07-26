@@ -1,10 +1,37 @@
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tpt_syntaxis_bridge::LeanTacticState;
 
 use crate::backend::DiscoveryBackend;
+
+// ── Progress Callback ──
+
+/// Progress callback type for reporting search progress
+pub type ProgressCallback = Arc<Mutex<Option<Box<dyn Fn(&SearchProgress) + Send + Sync>>>>;
+
+#[derive(Debug, Clone)]
+pub struct SearchProgress {
+    pub iteration: usize,
+    pub max_iterations: usize,
+    pub states_explored: usize,
+    pub branches_pruned: usize,
+    pub elapsed_ms: u64,
+}
+
+impl SearchProgress {
+    pub fn new(iteration: usize, max_iterations: usize, states_explored: usize, branches_pruned: usize, elapsed_ms: u64) -> Self {
+        Self {
+            iteration,
+            max_iterations,
+            states_explored,
+            branches_pruned,
+            elapsed_ms,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SearchResult {
@@ -69,6 +96,12 @@ pub struct TranspositionTable {
     entries: HashMap<u64, usize>,
 }
 
+impl Default for TranspositionTable {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TranspositionTable {
     pub fn new() -> Self {
         Self {
@@ -86,6 +119,10 @@ impl TranspositionTable {
 
     pub fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
     }
 }
 
@@ -112,6 +149,14 @@ impl MctsSearch {
     }
 
     pub async fn search(&self, initial_state: &LeanTacticState) -> anyhow::Result<SearchResult> {
+        self.search_with_progress(initial_state, None).await
+    }
+
+    pub async fn search_with_progress(
+        &self,
+        initial_state: &LeanTacticState,
+        progress_callback: Option<ProgressCallback>,
+    ) -> anyhow::Result<SearchResult> {
         let start = Instant::now();
         let mut tree: Vec<SearchNode> = vec![SearchNode {
             state: initial_state.clone(),
@@ -222,6 +267,25 @@ impl MctsSearch {
             // ── Backpropagation ──
             self.backpropagate(&mut tree, node_idx, reward);
 
+            // Report progress periodically
+            if let Some(ref cb) = progress_callback {
+                if iteration % 50 == 0 || iteration == self.config.max_iterations - 1 {
+                    let elapsed = start.elapsed();
+                    let progress = SearchProgress::new(
+                        iteration,
+                        self.config.max_iterations,
+                        states_explored,
+                        branches_pruned,
+                        elapsed.as_millis() as u64,
+                    );
+                    if let Ok(guard) = cb.lock() {
+                        if let Some(ref f) = *guard {
+                            f(&progress);
+                        }
+                    }
+                }
+            }
+
             // Early termination: if we found a proof and have validated it enough
             if found_proof && iteration > 100 {
                 break;
@@ -229,6 +293,22 @@ impl MctsSearch {
         }
 
         let elapsed = start.elapsed();
+
+        // Final progress report
+        if let Some(ref cb) = progress_callback {
+            let progress = SearchProgress::new(
+                self.config.max_iterations,
+                self.config.max_iterations,
+                states_explored,
+                branches_pruned,
+                elapsed.as_millis() as u64,
+            );
+            if let Ok(guard) = cb.lock() {
+                if let Some(ref f) = *guard {
+                    f(&progress);
+                }
+            }
+        }
 
         // ── Best Path Extraction ──
         let best_path = self.extract_best_path(&tree);
@@ -390,13 +470,21 @@ impl BeamSearch {
     }
 
     pub async fn search(&self, initial_state: &LeanTacticState) -> anyhow::Result<SearchResult> {
+        self.search_with_progress(initial_state, None).await
+    }
+
+    pub async fn search_with_progress(
+        &self,
+        initial_state: &LeanTacticState,
+        progress_callback: Option<ProgressCallback>,
+    ) -> anyhow::Result<SearchResult> {
         let start = Instant::now();
         let mut beam: Vec<(LeanTacticState, Vec<String>)> =
             vec![(initial_state.clone(), vec![])];
         let mut states_explored = 0;
         let mut branches_pruned = 0;
 
-        for _step in 0..self.max_steps {
+        for step in 0..self.max_steps {
             let mut candidates: Vec<(LeanTacticState, Vec<String>)> = Vec::new();
 
             for (state, proof) in &beam {
@@ -406,7 +494,7 @@ impl BeamSearch {
                         proof: proof.clone(),
                         states_explored,
                         branches_pruned,
-                        iterations: 0,
+                        iterations: step,
                         elapsed_ms: start.elapsed().as_millis() as u64,
                     });
                 }
@@ -444,6 +532,42 @@ impl BeamSearch {
 
             beam = candidates;
             branches_pruned += beam.len().saturating_sub(self.beam_width);
+
+            // Report progress periodically
+            if let Some(ref cb) = progress_callback {
+                if step % 10 == 0 || step == self.max_steps - 1 {
+                    let elapsed = start.elapsed();
+                    let progress = SearchProgress::new(
+                        step,
+                        self.max_steps,
+                        states_explored,
+                        branches_pruned,
+                        elapsed.as_millis() as u64,
+                    );
+                    if let Ok(guard) = cb.lock() {
+                        if let Some(ref f) = *guard {
+                            f(&progress);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Final progress report
+        if let Some(ref cb) = progress_callback {
+            let elapsed = start.elapsed();
+            let progress = SearchProgress::new(
+                self.max_steps,
+                self.max_steps,
+                states_explored,
+                branches_pruned,
+                elapsed.as_millis() as u64,
+            );
+            if let Ok(guard) = cb.lock() {
+                if let Some(ref f) = *guard {
+                    f(&progress);
+                }
+            }
         }
 
         let best = beam
@@ -501,16 +625,15 @@ pub fn apply_tactic_heuristic(state: &LeanTacticState, tactic: &str) -> LeanTact
         if !new_state.goals.is_empty() {
             new_state.goals.remove(0);
         }
-    } else if tactic.starts_with("intro") || tactic.starts_with("cases")
-        || tactic.starts_with("induction") || tactic.starts_with("constructor")
+    } else if (tactic.starts_with("intro") || tactic.starts_with("cases")
+        || tactic.starts_with("induction") || tactic.starts_with("constructor"))
+        && !new_state.goals.is_empty()
     {
-        if !new_state.goals.is_empty() {
-            new_state.goals.push(tpt_syntaxis_bridge::LeanGoal {
-                name: None,
-                hypothesis: vec![],
-                target: "...".to_string(),
-            });
-        }
+        new_state.goals.push(tpt_syntaxis_bridge::LeanGoal {
+            name: None,
+            hypothesis: vec![],
+            target: "...".to_string(),
+        });
     }
 
     new_state
