@@ -106,8 +106,9 @@ impl SymbolicBackend {
         for goal in &state.goals {
             let target = goal.target.to_lowercase();
             for lemma in &self.simp_lemmas {
+                let trigger = simp_lemma_trigger(lemma);
                 if target.contains(&lemma.to_lowercase())
-                    || target.contains(simp_lemma_trigger(lemma))
+                    || (!trigger.is_empty() && target.contains(trigger))
                 {
                     suggestions.push(format!("simp [{}]", lemma));
                 }

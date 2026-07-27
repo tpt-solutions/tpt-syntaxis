@@ -27,7 +27,7 @@ test:
 
 # Run Lean tests
 test-lean:
-    lake env lean --run Main.lean
+    lake env lean --run lean-src/Main.lean
 
 # Run clippy with warnings as errors
 clippy:

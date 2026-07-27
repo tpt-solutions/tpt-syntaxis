@@ -22,8 +22,8 @@ edition = "2021"
 rust-version = "1.85.0"
 license = "MIT OR Apache-2.0"
 authors = ["TPT Solutions"]
-repository = "https://github.com/anthropics/tpt-syntaxis"
-homepage = "https://github.com/anthropics/tpt-syntaxis"
+repository = "https://github.com/tpt-solutions/tpt-syntaxis"
+homepage = "https://github.com/tpt-solutions/tpt-syntaxis"
 documentation = "https://docs.rs/tpt-syntaxis-core"
 
 [workspace.dependencies]
@@ -40,3 +40,27 @@ toml = "0.8"
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 tower-lsp = "0.20"
+
+# Root package exists only to own `examples/` so `cargo run --example <name>`
+# works from the workspace root; it is never published.
+[package]
+name = "tpt-syntaxis-examples"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+tpt-syntaxis-audit = { path = "crates/tpt-syntaxis-audit" }
+tpt-syntaxis-bridge = { path = "crates/tpt-syntaxis-bridge" }
+tpt-syntaxis-core = { path = "crates/tpt-syntaxis-core" }
+tpt-syntaxis-coverage = { path = "crates/tpt-syntaxis-coverage" }
+tpt-syntaxis-crossprove = { path = "crates/tpt-syntaxis-crossprove" }
+tpt-syntaxis-extract = { path = "crates/tpt-syntaxis-extract" }
+tpt-syntaxis-minimize = { path = "crates/tpt-syntaxis-minimize" }
+tpt-syntaxis-profile = { path = "crates/tpt-syntaxis-profile" }
+tpt-syntaxis-suggest = { path = "crates/tpt-syntaxis-suggest" }
+tpt-syntaxis-viz = { path = "crates/tpt-syntaxis-viz" }
+tokio = { workspace = true }

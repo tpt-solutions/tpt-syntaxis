@@ -6,6 +6,7 @@ pub mod openrouter;
 pub mod orchestrator;
 pub mod parallel;
 pub mod discovery_output;
+pub mod verify;
 
 pub use config::{Config, BackendMode};
 pub use backend::{DiscoveryBackend, StateEvaluation};

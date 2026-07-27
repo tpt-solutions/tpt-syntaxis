@@ -1,116 +1,83 @@
 use crate::data_store::SearchProgress;
 use crate::handlers::{DashboardStats, Theorem};
 
+/// (goal, description, difficulty)
+type Goal = (&'static str, &'static str, &'static str);
+/// (category name, goals)
+type GoalCategory = (&'static str, &'static [Goal]);
+
+/// Common mathematical goals organized by category for user discovery
+pub(crate) const GOAL_CATEGORIES: &[GoalCategory] = &[
+    ("Arithmetic & Algebra", &[
+        ("1 + 1 = 2", "Basic arithmetic", "easy"),
+        ("a + b = b + a", "Commutativity of addition", "easy"),
+        ("a * (b + c) = a * b + a * c", "Distributive property", "easy"),
+        ("(a + b)² = a² + 2ab + b²", "Binomial square", "easy"),
+        ("a - a = 0", "Additive inverse", "easy"),
+        ("a * 0 = 0", "Multiplication by zero", "easy"),
+        ("(a + b) * (a - b) = a² - b²", "Difference of squares", "medium"),
+        ("a² - b² = (a - b)(a + b)", "Difference of squares (alt)", "medium"),
+    ]),
+    ("Number Theory", &[
+        ("Nat.prime 7", "Prime check", "easy"),
+        ("∀ n : ℕ, n ∣ n", "Reflexivity of divisibility", "easy"),
+        ("Nat.gcd a b ∣ a ∧ Nat.gcd a b ∣ b", "GCD properties", "medium"),
+        ("∀ p : ℕ, Nat.Prime p → ∃ q : ℕ, Nat.Prime q ∧ p < q", "Infinitude of primes", "hard"),
+        ("∀ n : ℕ, n² % 3 = 0 ∨ n² % 3 = 1", "Quadratic residues mod 3", "medium"),
+        ("Nat.prime 2", "2 is prime", "easy"),
+        ("∀ a b : ℕ, Nat.gcd a b = Nat.gcd b a", "GCD commutativity", "medium"),
+        ("∀ n : ℕ, n > 1 → ∃ p : ℕ, Nat.Prime p ∧ p ∣ n", "Every number has prime factor", "hard"),
+    ]),
+    ("Linear Algebra", &[
+        ("∀ (A : Matrix n n ℝ), A.det = A.transpose.det", "Determinant transpose", "medium"),
+        ("∀ (A B : Matrix n n ℝ), (A * B).det = A.det * B.det", "Determinant multiplicative", "medium"),
+        ("Aᵀ * A = I → A.det = 1 ∨ A.det = -1", "Orthogonal matrix determinant", "hard"),
+        ("∀ (A : Matrix n n ℝ), A.det ≠ 0 ↔ IsUnit A.det", "Invertible iff det is unit", "medium"),
+    ]),
+    ("Analysis", &[
+        ("ContinuousOn (fun x : ℝ => x ^ 2) (Set.Icc 0 1)", "Continuity of x²", "easy"),
+        ("HasDerivAt (fun x : ℝ => x ^ 2) (2 * x) x", "Derivative of x²", "easy"),
+        ("∑' n : ℕ, (1 / 2 : ℝ) ^ n = 2", "Geometric series sum", "medium"),
+        ("ContinuousOn (fun x : ℝ => Real.exp x) Set.univ", "Continuity of exp", "medium"),
+        ("HasDerivAt (fun x : ℝ => Real.sin x) (Real.cos x) x", "Derivative of sin", "medium"),
+    ]),
+    ("Open Problems (Hard)", &[
+        ("∃ p : ℕ, Nat.Prime p ∧ Nat.Prime (p + 2) ∧ p > 10^6", "Twin primes > 1M", "open"),
+        ("∃ a b c n : ℕ, n > 2 ∧ a > 0 ∧ b > 0 ∧ c > 0 ∧ a ^ n + b ^ n = c ^ n", "Fermat's Last Theorem (counterexample)", "open"),
+        ("∀ n : ℕ, ∃ p : ℕ, Nat.Prime p ∧ p > n", "Euclid's theorem (infinite primes)", "hard"),
+        ("∃ p : ℕ, Nat.Prime p ∧ Nat.Prime (p + 2)", "Twin prime conjecture", "open"),
+        ("∀ n : ℕ, ∃ p : ℕ, Nat.Prime p ∧ p > n ∧ p < 2 * n", "Bertrand's postulate", "hard"),
+    ]),
+    ("Lean/Mathlib Lemmas", &[
+        ("Nat.add_comm a b", "Addition commutativity", "easy"),
+        ("Nat.mul_assoc a b c", "Multiplication associativity", "easy"),
+        ("List.reverse (List.reverse l) = l", "Double reverse", "easy"),
+        ("Finset.card_union_add_card_inter", "Inclusion-exclusion", "medium"),
+        ("LinearIndependent.singleton_iff", "Linear independence", "medium"),
+        ("Set.ext_iff", "Set extensionality", "easy"),
+        ("Function.funext_iff", "Function extensionality", "easy"),
+    ]),
+    ("Topology", &[
+        ("IsOpen (Set.Ioo (0 : ℝ) 1)", "Open interval is open", "easy"),
+        ("IsClosed (Set.Icc (0 : ℝ) 1)", "Closed interval is closed", "easy"),
+        ("ContinuousOn (fun x : ℝ => x) Set.univ", "Identity is continuous", "easy"),
+    ]),
+    ("Set Theory", &[
+        ("A ∪ B = B ∪ A", "Union commutativity", "easy"),
+        ("A ∩ B = B ∩ A", "Intersection commutativity", "easy"),
+        ("A ⊆ B → B ⊆ C → A ⊆ C", "Subset transitivity", "easy"),
+    ]),
+];
+
 pub fn index_page(
     theorems: &[Theorem],
     stats: &DashboardStats,
     progress: &SearchProgress,
     _key_masked: &str,
     key_configured: bool,
+    goal_prefill: Option<&str>,
 ) -> String {
-    let progress_bar = if progress.running {
-        let pct = if progress.max_iterations > 0 {
-            (progress.iterations as f64 / progress.max_iterations as f64 * 100.0) as u32
-        } else {
-            0
-        };
-        format!(
-            r#"<div style="background:#1e293b;border-radius:8px;padding:1rem;margin-bottom:1.5rem;border-left:4px solid #38bdf8">
-<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
-<div>
-<span style="color:#38bdf8;font-weight:bold">Search Running</span>
-<span style="color:#94a3b8;margin-left:0.5rem">{} mode</span>
-</div>
-<form method="post" action="/search/stop" style="display:inline">
-<button type="submit" class="btn" style="background:#dc2626;color:white;padding:0.3rem 0.8rem;font-size:0.8rem">Stop</button>
-</form>
-</div>
-<div style="background:#0f172a;border-radius:4px;height:8px;margin-bottom:0.75rem">
-<div style="background:#38bdf8;height:100%;border-radius:4px;width:{}%;transition:width 0.3s"></div>
-</div>
-<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;font-size:0.85rem">
-<div><span style="color:#94a3b8">Iterations</span><br><b>{}</b>/{}</div>
-<div><span style="color:#94a3b8">Explored</span><br><b>{}</b></div>
-<div><span style="color:#94a3b8">Pruned</span><br><b>{}</b></div>
-<div><span style="color:#94a3b8">Discoveries</span><br><b style="color:#4ade80">{}</b></div>
-</div>
-</div>"#,
-            progress.mode,
-            pct,
-            progress.iterations,
-            progress.max_iterations,
-            progress.states_explored,
-            progress.branches_pruned,
-            progress.discoveries,
-        )
-    } else if progress.iterations > 0 {
-        let result_color = if progress.discoveries > 0 { "#4ade80" } else { "#94a3b8" };
-        let result_text = if progress.discoveries > 0 {
-            format!("{} discoveries found", progress.discoveries)
-        } else {
-            "No discoveries this run".to_string()
-        };
-        format!(
-            r#"<div style="background:#1e293b;border-radius:8px;padding:1rem;margin-bottom:1.5rem;border-left:4px solid #475569">
-<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
-<div>
-<span style="color:#94a3b8;font-weight:bold">Search Complete</span>
-<span style="color:#94a3b8;margin-left:0.5rem">{} mode</span>
-</div>
-<span style="color:{};font-size:0.9rem">{}</span>
-</div>
-<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;font-size:0.85rem;margin-top:0.5rem">
-<div><span style="color:#94a3b8">Iterations</span><br><b>{}</b>/{}</div>
-<div><span style="color:#94a3b8">Explored</span><br><b>{}</b></div>
-<div><span style="color:#94a3b8">Pruned</span><br><b>{}</b></div>
-<div><span style="color:#94a3b8">Elapsed</span><br><b>{:.1}s</b></div>
-</div>
-</div>"#,
-            progress.mode,
-            result_color,
-            result_text,
-            progress.iterations,
-            progress.max_iterations,
-            progress.states_explored,
-            progress.branches_pruned,
-            progress.elapsed_ms as f64 / 1000.0,
-        )
-    } else {
-        let ai_warning = if !key_configured {
-            r#"<div style="color:#94a3b8;font-size:0.8rem;margin-top:0.5rem">⚠ AI/Hybrid modes require an API key. <a href="/settings">Configure →</a></div>"#
-        } else {
-            ""
-        };
-        let last_mode = progress.mode.as_str();
-        let sym_selected = if last_mode == "symbolic" { "selected" } else { "" };
-        let hyb_selected = if last_mode == "hybrid" || last_mode.is_empty() { "selected" } else { "" };
-        let ai_selected = if last_mode == "ai" { "selected" } else { "" };
-        format!(
-            r#"<div style="background:#1e293b;border-radius:8px;padding:1rem;margin-bottom:1.5rem;border-left:4px solid #475569">
-<div style="display:flex;justify-content:space-between;align-items:center">
-<span style="color:#94a3b8">Search idle — {} discoveries found</span>
-</div>
-<form method="post" action="/search/start" style="display:flex;flex-wrap:wrap;align-items:end;gap:0.75rem;margin-top:0.75rem">
-<div style="flex:1;min-width:300px">
-<label style="color:#94a3b8;font-size:0.85rem;display:block;margin-bottom:0.25rem">Goal to prove</label>
-<input type="text" name="goal" value="1 + 1 = 2" placeholder="e.g. 1 + 1 = 2, Nat.zero_add" style="width:100%;padding:0.4rem;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;font-family:monospace;font-size:0.85rem">
-</div>
-<div>
-<label style="color:#94a3b8;font-size:0.85rem;display:block;margin-bottom:0.25rem">Mode</label>
-<select name="backend" style="padding:0.4rem;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;font-size:0.85rem">
-<option value="symbolic" {sym_selected}>symbolic</option>
-<option value="hybrid" {hyb_selected}>hybrid</option>
-<option value="ai" {ai_selected}>ai</option>
-</select>
-</div>
-<button type="submit" class="btn" style="background:#38bdf8;color:#0f172a;padding:0.4rem 1rem;height:fit-content">Start Search</button>
-</form>
-{}
-</div>"#,
-            stats.total,
-            ai_warning,
-        )
-    };
+    let progress_partial = render_search_panel(progress, key_configured, goal_prefill);
 
     let api_banner = if !key_configured {
         r#"<div style="background:#3a1e1e;border-radius:8px;padding:1rem;margin-bottom:1.5rem;border-left:4px solid #f87171">
@@ -166,6 +133,15 @@ pub fn index_page(
         nav {{ display: flex; gap: 1.5rem; align-items: center; }}
         nav a {{ color: #94a3b8; font-size: 0.9rem; }}
         nav a:hover {{ color: #38bdf8; text-decoration: none; }}
+        .category-header {{ color: #38bdf8; font-size: 0.75rem; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; margin: 1rem 0 0.5rem 0; }}
+        .quick-pick {{ display: inline-block; padding: 0.2rem 0.5rem; margin: 0.25rem; background: #1e293b; border: 1px solid #334155; border-radius: 4px; font-size: 0.75rem; color: #94a3b8; cursor: pointer; font-family: monospace; }}
+        .quick-pick:hover {{ background: #334155; color: #38bdf8; border-color: #38bdf8; }}
+        input[list] {{ position: relative; }}
+        datalist {{ position: relative; }}
+        option {{ color: #e2e8f0; background: #1e293b; }}
+        .htmx-indicator {{ display: none; }}
+        .htmx-request .htmx-indicator {{ display: inline; }}
+        .htmx-request.htmx-indicator {{ display: inline; }}
     </style>
 </head>
 <body>
@@ -177,6 +153,8 @@ pub fn index_page(
             </div>
             <nav>
                 <a href="/">Dashboard</a>
+                <a href="/discover">Discover Goals</a>
+                <a href="/theorems">All Theorems</a>
                 <a href="/coverage">Coverage</a>
                 <a href="/stats">Stats</a>
                 <a href="/settings">Settings</a>
@@ -184,7 +162,7 @@ pub fn index_page(
         </header>
 
         {api_banner}
-        {progress_bar}
+        {progress_partial}
 
         <div class="stats">
             <div class="stat">
@@ -214,22 +192,10 @@ pub fn index_page(
         </div>
 
         <h2 style="margin-bottom: 0.75rem">Discoveries</h2>
-        <div class="theorem-list">
+        <div class="theorem-list" id="theorem-list" hx-get="/theorems/fragment" hx-trigger="every 5s" hx-swap="innerHTML">
             {theorems_html}
         </div>
     </div>
-    <script>
-        let lastRunning = {running};
-        setInterval(async () => {{
-            try {{
-                const resp = await fetch('/api/progress');
-                const p = await resp.json();
-                if (p.running !== lastRunning) {{
-                    location.reload();
-                }}
-            }} catch(e) {{}}
-        }}, 1500);
-    </script>
 </body>
 </html>"#,
         total = stats.total,
@@ -239,8 +205,23 @@ pub fn index_page(
         accepted = stats.accepted,
         flagged = stats.flagged,
         theorems_html = theorems_html,
-        running = progress.running,
+        api_banner = api_banner,
+        progress_partial = progress_partial,
     )
+}
+
+fn quick_pick_buttons() -> String {
+    let mut buttons = String::new();
+    for (category, goals) in GOAL_CATEGORIES {
+        buttons.push_str(&format!(r#"<div class="category-header">{}</div>"#, category));
+        for &(goal, desc, _difficulty) in goals.iter() {
+            buttons.push_str(&format!(
+                r#"<span class="quick-pick" onclick="document.querySelector('input[name=goal]').value='{}'; document.querySelector('input[name=goal]').focus();" title="{}">{}</span>"#,
+                goal, desc, goal
+            ));
+        }
+    }
+    buttons
 }
 
 fn theorem_card(t: &Theorem) -> String {
@@ -297,6 +278,13 @@ pub fn theorem_detail_page(t: &Theorem) -> String {
         _ => "sig-trivial",
     };
 
+    let status_badge = match t.status.as_str() {
+        "accepted" => r#"<span style="color:#4ade80;font-size:0.9rem;margin-left:0.75rem">✓ Accepted</span>"#,
+        "rejected" => r#"<span style="color:#f87171;font-size:0.9rem;margin-left:0.75rem">✗ Rejected</span>"#,
+        "flagged" => r#"<span style="color:#d97706;font-size:0.9rem;margin-left:0.75rem">⚑ Flagged</span>"#,
+        _ => "",
+    };
+
     format!(
         r#"<!DOCTYPE html>
 <html lang="en">
@@ -328,7 +316,7 @@ pub fn theorem_detail_page(t: &Theorem) -> String {
 <body>
     <div class="container">
         <a href="/">&larr; Back</a>
-        <h1>{name}</h1>
+        <h1>{name}{status_badge}</h1>
         <span class="significance {sig_class}">{significance}</span>
 
         <div class="card">
@@ -386,6 +374,7 @@ pub fn theorem_detail_page(t: &Theorem) -> String {
         sig_class = sig_class,
         statement = t.statement,
         proof = t.proof,
+        status_badge = status_badge,
     )
 }
 
@@ -412,6 +401,193 @@ a{{color:#38bdf8;text-decoration:none}}
 </body></html>"#,
         list
     )
+}
+
+// HTMX fragment for live theorem list updates
+pub fn theorems_fragment(theorems: &[Theorem]) -> String {
+    if theorems.is_empty() {
+        r#"<div style="color:#94a3b8;padding:2rem;text-align:center">No discoveries yet. Start the search engine to begin.</div>"#.to_string()
+    } else {
+        theorems.iter().map(theorem_card).collect::<Vec<_>>().join("\n")
+    }
+}
+
+// HTMX fragment for live progress updates (no page reload!)
+pub fn progress_fragment(progress: &SearchProgress, key_configured: bool) -> String {
+    render_search_panel(progress, key_configured, None)
+}
+
+/// Single source of truth for the search-status panel (running/complete/idle),
+/// shared by the initial dashboard render and the htmx polling fragment —
+/// they used to be two independently hand-maintained copies that drifted
+/// (the "complete" state in one had no way to start a new search at all).
+pub fn render_search_panel(
+    progress: &SearchProgress,
+    key_configured: bool,
+    goal_prefill: Option<&str>,
+) -> String {
+    let goal_value = goal_prefill.unwrap_or("1 + 1 = 2");
+    if progress.running {
+        let pct = if progress.max_iterations > 0 {
+            (progress.iterations as f64 / progress.max_iterations as f64 * 100.0) as u32
+        } else {
+            0
+        };
+        format!(
+            r#"<div id="progress-panel" hx-get="/progress/fragment" hx-trigger="every 2s" hx-swap="outerHTML" style="background:#1e293b;border-radius:8px;padding:1rem;margin-bottom:1.5rem;border-left:4px solid #38bdf8">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
+<div>
+<span style="color:#38bdf8;font-weight:bold">Search Running</span>
+<span style="color:#94a3b8;margin-left:0.5rem">{} mode</span>
+</div>
+<form method="post" action="/search/stop" style="display:inline">
+<button type="submit" class="btn" style="background:#dc2626;color:white;padding:0.3rem 0.8rem;font-size:0.8rem">Stop</button>
+</form>
+</div>
+<div style="background:#0f172a;border-radius:4px;height:8px;margin-bottom:0.75rem">
+<div style="background:#38bdf8;height:100%;border-radius:4px;width:{}%;transition:width 0.3s"></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;font-size:0.85rem">
+<div><span style="color:#94a3b8">Iterations</span><br><b>{}</b>/<b>{}</b></div>
+<div><span style="color:#94a3b8">Explored</span><br><b>{}</b></div>
+<div><span style="color:#94a3b8">Pruned</span><br><b>{}</b></div>
+<div><span style="color:#94a3b8">Discoveries</span><br><b style="color:#4ade80">{}</b></div>
+</div>
+</div>"#,
+            progress.mode,
+            pct,
+            progress.iterations,
+            progress.max_iterations,
+            progress.states_explored,
+            progress.branches_pruned,
+            progress.discoveries,
+        )
+    } else if progress.iterations > 0 {
+        let result_color = if progress.discoveries > 0 { "#4ade80" } else { "#94a3b8" };
+        let result_text = if progress.discoveries > 0 {
+            format!("{} discoveries found", progress.discoveries)
+        } else {
+            "No discoveries this run".to_string()
+        };
+        let sym_selected = if progress.mode == "symbolic" { "selected" } else { "" };
+        let hyb_selected = if progress.mode == "hybrid" || progress.mode.is_empty() { "selected" } else { "" };
+        let ai_selected = if progress.mode == "ai" { "selected" } else { "" };
+
+        let mut datalist_options = String::new();
+        for (_, goals) in GOAL_CATEGORIES {
+            for &(goal, desc, _difficulty) in goals.iter() {
+                datalist_options.push_str(&format!(r#"<option value="{}" data-label="{}">{}</option>"#, goal, desc, goal));
+            }
+        }
+
+        format!(
+            r#"<div id="progress-panel" style="background:#1e293b;border-radius:8px;padding:1rem;margin-bottom:1.5rem;border-left:4px solid #475569">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
+<div>
+<span style="color:#94a3b8;font-weight:bold">Search Complete</span>
+<span style="color:#94a3b8;margin-left:0.5rem">{} mode</span>
+</div>
+<span style="color:{};font-size:0.9rem">{}</span>
+</div>
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;font-size:0.85rem;margin-top:0.5rem">
+<div><span style="color:#94a3b8">Iterations</span><br><b>{}</b>/<b>{}</b></div>
+<div><span style="color:#94a3b8">Explored</span><br><b>{}</b></div>
+<div><span style="color:#94a3b8">Pruned</span><br><b>{}</b></div>
+<div><span style="color:#94a3b8">Elapsed</span><br><b>{:.1}s</b></div>
+</div>
+</div>
+<div style="margin-top:1rem;padding-top:1rem;border-top:1px solid #334155">
+<form method="post" action="/search/start" style="display:flex;flex-wrap:wrap;align-items:end;gap:0.75rem">
+<div style="flex:1;min-width:300px">
+<label style="color:#94a3b8;font-size:0.85rem;display:block;margin-bottom:0.25rem">Goal to prove</label>
+<input type="text" name="goal" list="goal-suggestions" value="{goal_value}" placeholder="e.g. 1 + 1 = 2, Nat.prime 7, Nat.add_comm a b" style="width:100%;padding:0.4rem;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;font-family:monospace;font-size:0.85rem">
+<datalist id="goal-suggestions">
+{}
+</datalist>
+<div style="margin-top:0.5rem;font-size:0.75rem;color:#64748b">
+<strong>Quick picks:</strong> {}
+</div>
+</div>
+<div>
+<label style="color:#94a3b8;font-size:0.85rem;display:block;margin-bottom:0.25rem">Mode</label>
+<select name="backend" style="padding:0.4rem;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;font-size:0.85rem">
+<option value="symbolic" {sym_selected}>symbolic</option>
+<option value="hybrid" {hyb_selected}>hybrid</option>
+<option value="ai" {ai_selected}>ai</option>
+</select>
+</div>
+<button type="submit" class="btn" style="background:#38bdf8;color:#0f172a;padding:0.4rem 1rem;height:fit-content">Start Search</button>
+</form>
+<form method="post" action="/search/random" style="margin-top:0.5rem">
+<button type="submit" class="btn" style="background:#a855f7;color:#fff;padding:0.4rem 1rem" title="Not sure what to search for? Let it pick a goal for you.">🎲 Surprise Me</button>
+</form>
+</div>"#,
+            progress.mode,
+            result_color,
+            result_text,
+            progress.iterations,
+            progress.max_iterations,
+            progress.states_explored,
+            progress.branches_pruned,
+            progress.elapsed_ms as f64 / 1000.0,
+            datalist_options,
+            quick_pick_buttons(),
+        )
+    } else {
+        let last_mode = progress.mode.as_str();
+        let sym_selected = if last_mode == "symbolic" { "selected" } else { "" };
+        let hyb_selected = if last_mode == "hybrid" || last_mode.is_empty() { "selected" } else { "" };
+        let ai_selected = if last_mode == "ai" { "selected" } else { "" };
+
+        let ai_warning = if !key_configured {
+            r#"<div style="color:#94a3b8;font-size:0.8rem;margin-top:0.5rem">⚠ AI/Hybrid modes require an API key. <a href="/settings">Configure →</a></div>"#
+        } else {
+            ""
+        };
+
+        let mut datalist_options = String::new();
+        for (_, goals) in GOAL_CATEGORIES {
+            for &(goal, desc, _difficulty) in goals.iter() {
+                datalist_options.push_str(&format!(r#"<option value="{}" data-label="{}">{}</option>"#, goal, desc, goal));
+            }
+        }
+
+        format!(
+            r#"<div id="progress-panel" style="background:#1e293b;border-radius:8px;padding:1rem;margin-bottom:1.5rem;border-left:4px solid #475569">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<span style="color:#94a3b8">Search idle — 0 discoveries found</span>
+</div>
+<form method="post" action="/search/start" style="display:flex;flex-wrap:wrap;align-items:end;gap:0.75rem;margin-top:0.75rem">
+<div style="flex:1;min-width:300px">
+<label style="color:#94a3b8;font-size:0.85rem;display:block;margin-bottom:0.25rem">Goal to prove</label>
+<input type="text" name="goal" list="goal-suggestions" value="{goal_value}" placeholder="e.g. 1 + 1 = 2, Nat.prime 7, Nat.add_comm a b" style="width:100%;padding:0.4rem;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;font-family:monospace;font-size:0.85rem">
+<datalist id="goal-suggestions">
+{}
+</datalist>
+<div style="margin-top:0.5rem;font-size:0.75rem;color:#64748b">
+<strong>Quick picks:</strong> {}
+</div>
+</div>
+<div>
+<label style="color:#94a3b8;font-size:0.85rem;display:block;margin-bottom:0.25rem">Mode</label>
+<select name="backend" style="padding:0.4rem;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;font-size:0.85rem">
+<option value="symbolic" {sym_selected}>symbolic</option>
+<option value="hybrid" {hyb_selected}>hybrid</option>
+<option value="ai" {ai_selected}>ai</option>
+</select>
+</div>
+<button type="submit" class="btn" style="background:#38bdf8;color:#0f172a;padding:0.4rem 1rem;height:fit-content">Start Search</button>
+</form>
+<form method="post" action="/search/random" style="margin-top:0.5rem">
+<button type="submit" class="btn" style="background:#a855f7;color:#fff;padding:0.4rem 1rem" title="Not sure what to search for? Let it pick a goal for you.">🎲 Surprise Me</button>
+</form>
+{}
+</div>"#,
+            datalist_options,
+            quick_pick_buttons(),
+            ai_warning,
+        )
+    }
 }
 
 pub fn settings_page(key_masked: &str, key_configured: bool) -> String {
@@ -486,6 +662,293 @@ a{{color:#38bdf8;text-decoration:none}}
 </div>
 </div></body></html>"#,
         report.total_theorems, report.proven_theorems, report.sorry_count, report.overall_coverage_pct
+    )
+}
+
+/// Discover Goals page - helps users find interesting mathematical problems to explore
+pub fn discover_goals_page() -> String {
+    let mut categories_html = String::new();
+
+    for (category, goals) in GOAL_CATEGORIES {
+        let easy = goals.iter().filter(|(_, _, d)| *d == "easy").count();
+        let medium = goals.iter().filter(|(_, _, d)| *d == "medium").count();
+        let hard = goals.iter().filter(|(_, _, d)| *d == "hard").count();
+        let open = goals.iter().filter(|(_, _, d)| *d == "open").count();
+
+        let mut breakdown = String::new();
+        if easy > 0 {
+            breakdown.push_str(&format!(r#"<span class="mini-badge" style="background:#166534;color:#86efac">{} easy</span>"#, easy));
+        }
+        if medium > 0 {
+            breakdown.push_str(&format!(r#"<span class="mini-badge" style="background:#854d0e;color:#fde047">{} medium</span>"#, medium));
+        }
+        if hard > 0 {
+            breakdown.push_str(&format!(r#"<span class="mini-badge" style="background:#7f1d1d;color:#fca5a5">{} hard</span>"#, hard));
+        }
+        if open > 0 {
+            breakdown.push_str(&format!(r#"<span class="mini-badge" style="background:#4c1d95;color:#d8b4fe">{} open</span>"#, open));
+        }
+
+        categories_html.push_str(&format!(
+            r#"<div class="category-card">
+    <h2 class="category-title">{category}</h2>
+    <div class="category-breakdown">{breakdown}</div>
+    <form method="post" action="/search/random">
+        <input type="hidden" name="category" value="{category}">
+        <button type="submit" class="btn" style="background:#38bdf8;color:#0f172a;padding:0.5rem 1rem;margin-top:0.75rem">Search this category →</button>
+    </form>
+</div>"#,
+            category = category,
+            breakdown = breakdown,
+        ));
+    }
+
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Discover Goals — TPT Syntaxis</title>
+<script src="https://unpkg.com/htmx.org@1.9.10"></script>
+<style>
+*{{margin:0;padding:0;box-sizing:border-box}}
+body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f172a;color:#e2e8f0;line-height:1.6}}
+.c{{max-width:1200px;margin:0 auto;padding:2rem}}
+header{{display:flex;justify-content:space-between;align-items:center;padding:1.5rem 0;border-bottom:1px solid #334155;margin-bottom:2rem}}
+h1{{font-size:1.75rem;color:#38bdf8}}
+nav{{display:flex;gap:1.5rem;align-items:center}}
+nav a{{color:#94a3b8;font-size:0.9rem}}
+nav a:hover{{color:#38bdf8;text-decoration:none}}
+.categories-grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:1rem}}
+.category-card{{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:1.25rem;transition:border-color 0.2s}}
+.category-card:hover{{border-color:#38bdf8}}
+.category-title{{color:#38bdf8;font-size:1.05rem;font-weight:600;margin-bottom:0.75rem}}
+.category-breakdown{{display:flex;gap:0.4rem;flex-wrap:wrap}}
+.mini-badge{{padding:0.15rem 0.5rem;border-radius:9999px;font-size:0.7rem;font-weight:bold}}
+.btn{{border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:0.85rem}}
+.btn:hover{{opacity:0.9}}
+.stats-bar{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1rem;margin-bottom:2rem}}
+.stat-item{{background:#1e293b;padding:1rem;border-radius:8px;text-align:center}}
+.stat-number{{font-size:1.5rem;font-weight:bold;color:#38bdf8}}
+.stat-label{{font-size:0.75rem;color:#94a3b8;margin-top:0.25rem}}
+</style></head><body>
+<div class="c">
+    <header>
+        <div>
+            <h1>Discover Goals</h1>
+            <p style="color:#94a3b8;font-size:0.9rem;margin-top:0.25rem">Find interesting mathematical problems to explore</p>
+        </div>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/theorems">All Theorems</a>
+            <a href="/coverage">Coverage</a>
+            <a href="/stats">Stats</a>
+            <a href="/settings">Settings</a>
+        </nav>
+    </header>
+
+    <div class="stats-bar">
+        <div class="stat-item">
+            <div class="stat-number">{}</div>
+            <div class="stat-label">Total Goals</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-number" style="color:#4ade80">{}</div>
+            <div class="stat-label">Easy</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-number" style="color:#fde047">{}</div>
+            <div class="stat-label">Medium</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-number" style="color:#fca5a5">{}</div>
+            <div class="stat-label">Hard</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-number" style="color:#d8b4fe">{}</div>
+            <div class="stat-label">Open Problems</div>
+        </div>
+    </div>
+
+    <p style="color:#94a3b8;font-size:0.85rem;margin-bottom:1.5rem">Pick a category to run a search on a randomly chosen goal from that area — no need to know the exact statement.</p>
+
+    <div class="categories-grid">
+        {}
+    </div>
+</div>
+</body></html>"#,
+        GOAL_CATEGORIES.iter().map(|(_, g)| g.len()).sum::<usize>(),
+        GOAL_CATEGORIES.iter().map(|(_, g)| g.iter().filter(|(_,_,d)| *d == "easy").count()).sum::<usize>(),
+        GOAL_CATEGORIES.iter().map(|(_, g)| g.iter().filter(|(_,_,d)| *d == "medium").count()).sum::<usize>(),
+        GOAL_CATEGORIES.iter().map(|(_, g)| g.iter().filter(|(_,_,d)| *d == "hard").count()).sum::<usize>(),
+        GOAL_CATEGORIES.iter().map(|(_, g)| g.iter().filter(|(_,_,d)| *d == "open").count()).sum::<usize>(),
+        categories_html
+    )
+}
+
+/// Sorry Hunt page - displays all sorries found in the Lean codebase
+pub fn sorry_hunt_page(sorries: &[tpt_syntaxis_extract::sorry_scanner::SorryEntry]) -> String {
+    let mut rows_html = String::new();
+    
+    for (idx, sorry) in sorries.iter().enumerate() {
+        let file_name = sorry.file_path.split('/').next_back().unwrap_or(&sorry.file_path);
+        let theorem_name = sorry.theorem_name.as_deref().unwrap_or("unknown");
+        let statement_preview = sorry.theorem_statement.lines().next().unwrap_or("").chars().take(80).collect::<String>();
+        
+        rows_html.push_str(&format!(
+            r#"<tr onclick="selectSorry('{}')" style="cursor:pointer">
+    <td style="padding:0.5rem;border-bottom:1px solid #334155;font-family:monospace;font-size:0.8rem">{}</td>
+    <td style="padding:0.5rem;border-bottom:1px solid #334155">{}</td>
+    <td style="padding:0.5rem;border-bottom:1px solid #334155;font-family:monospace;font-size:0.8rem">{}</td>
+    <td style="padding:0.5rem;border-bottom:1px solid #334155;font-family:monospace;font-size:0.75rem;color:#94a3b8;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{}</td>
+</tr>"#,
+            sorry.theorem_statement.replace("'", "\\'"),
+            idx + 1,
+            file_name,
+            theorem_name,
+            statement_preview
+        ));
+    }
+    
+    let total = sorries.len();
+    
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Sorry Hunt — TPT Syntaxis</title>
+<script src="https://unpkg.com/htmx.org@1.9.10"></script>
+<style>
+*{{margin:0;padding:0;box-sizing:border-box}}
+body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f172a;color:#e2e8f0;line-height:1.6}}
+.c{{max-width:1400px;margin:0 auto;padding:2rem}}
+header{{display:flex;justify-content:space-between;align-items:center;padding:1.5rem 0;border-bottom:1px solid #334155;margin-bottom:2rem}}
+h1{{font-size:1.75rem;color:#38bdf8}}
+nav{{display:flex;gap:1.5rem;align-items:center}}
+nav a{{color:#94a3b8;font-size:0.9rem}}
+nav a:hover{{color:#38bdf8;text-decoration:none}}
+.stats-bar{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1rem;margin-bottom:2rem}}
+.stat-item{{background:#1e293b;padding:1rem;border-radius:8px;text-align:center}}
+.stat-number{{font-size:1.5rem;font-weight:bold;color:#38bdf8}}
+.stat-label{{font-size:0.75rem;color:#94a3b8;margin-top:0.25rem}}
+.search-box{{width:100%;max-width:500px;padding:0.75rem 1rem;border:1px solid #334155;border-radius:8px;background:#0f172a;color:#e2e8f0;font-size:1rem;margin-bottom:1.5rem}}
+.search-box:focus{{outline:none;border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,0.2)}}
+table{{width:100%;border-collapse:collapse;background:#1e293b;border-radius:8px;overflow:hidden}}
+th{{background:#0f172a;padding:0.75rem;text-align:left;font-weight:600;color:#94a3b8;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;border-bottom:2px solid #334155}}
+td{{padding:0.75rem;font-size:0.85rem}}
+tr:hover{{background:#1e293b}}
+tr.selected{{background:#1e3a5f}}
+.code{{font-family:monospace;background:#0f172a;padding:0.15rem 0.4rem;border-radius:4px;font-size:0.8rem}}
+.btn{{padding:0.4rem 0.8rem;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:0.85rem}}
+.btn-primary{{background:#38bdf8;color:#0f172a}}
+.btn-primary:hover{{background:#0ea5e9}}
+.empty-state{{text-align:center;padding:3rem;color:#94a3b8}}
+</style></head><body>
+<div class="c">
+    <header>
+        <div>
+            <h1>Sorry Hunt</h1>
+            <p style="color:#94a3b8;font-size:0.9rem;margin-top:0.25rem">Find and fix incomplete proofs in the codebase</p>
+        </div>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/discover">Discover Goals</a>
+            <a href="/theorems">All Theorems</a>
+            <a href="/coverage">Coverage</a>
+            <a href="/stats">Stats</a>
+            <a href="/settings">Settings</a>
+        </nav>
+    </header>
+
+    <div class="stats-bar">
+        <div class="stat-item">
+            <div class="stat-number">{}</div>
+            <div class="stat-label">Total Sorries</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-number" style="color:#4ade80">{}</div>
+            <div class="stat-label">Unique Files</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-number" style="color:#fde047">{}</div>
+            <div class="stat-label">With Theorem Names</div>
+        </div>
+    </div>
+
+    <input type="text" class="search-box" id="sorry-search" placeholder="Search sorries... (e.g. theorem name, file, statement)" oninput="filterSorries()">
+
+    {}
+    
+    <div style="margin-top:1.5rem;display:flex;gap:0.5rem">
+        <button class="btn btn-primary" onclick="copySelectedToSearch()">Use Selected as Search Goal</button>
+        <button class="btn" style="background:#334155;color:#e2e8f0" onclick="clearSelection()">Clear Selection</button>
+    </div>
+</div>
+
+<script>
+let selectedRow = null;
+
+function selectSorry(statement) {{
+    // Remove previous selection
+    document.querySelectorAll('tr.selected').forEach(r => r.classList.remove('selected'));
+    
+    // Find and select the row
+    const rows = document.querySelectorAll('tbody tr');
+    rows.forEach(row => {{
+        if (row.onclick && row.onclick.toString().includes(statement.replace(/'/g, "\\'"))) {{
+            row.classList.add('selected');
+            selectedRow = row;
+        }}
+    }});
+}}
+
+function filterSorries() {{
+    const query = document.getElementById('sorry-search').value.toLowerCase();
+    const rows = document.querySelectorAll('tbody tr');
+    rows.forEach(row => {{
+        const text = row.textContent.toLowerCase();
+        row.style.display = text.includes(query) ? '' : 'none';
+    }});
+}}
+
+function copySelectedToSearch() {{
+    if (!selectedRow) {{
+        alert('Please select a sorry first by clicking on a row');
+        return;
+    }}
+    // Navigate to dashboard with the goal pre-filled
+    const statement = selectedRow.onclick.toString().match(/'([^']+)'/);
+    if (statement) {{
+        window.location.href = '/?goal=' + encodeURIComponent(statement[1]);
+    }}
+}}
+
+function clearSelection() {{
+    document.querySelectorAll('tr.selected').forEach(r => r.classList.remove('selected'));
+    selectedRow = null;
+}}
+</script>
+</body></html>"#,
+        total,
+        sorries.iter().map(|s| s.file_path.as_str()).collect::<std::collections::HashSet<_>>().len(),
+        sorries.iter().filter(|s| s.theorem_name.is_some()).count(),
+        if total == 0 {
+            r#"<div class="empty-state"><h2 style="color:#38bdf8;margin-bottom:1rem">No sorries found!</h2><p>Your codebase is fully proven. 🎉</p></div>"#.to_string()
+        } else {
+            format!(
+                r#"<div style="overflow-x:auto">
+    <table>
+        <thead>
+            <tr>
+                <th style="width:50px">#</th>
+                <th>File</th>
+                <th>Theorem</th>
+                <th>Statement Preview</th>
+            </tr>
+        </thead>
+        <tbody>
+            {}
+        </tbody>
+    </table>
+</div>"#,
+                rows_html
+            )
+        }
     )
 }
 

@@ -1,10 +1,12 @@
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Redirect};
 use axum::Form;
 use serde::{Deserialize, Serialize};
+use std::path::Path as StdPath;
 use std::sync::Arc;
 use tpt_syntaxis_core::{BackendMode, Config};
+use tpt_syntaxis_extract::sorry_scanner::scan_sorries;
 
 use crate::data_store::DataStore;
 use crate::search_controller::SearchController;
@@ -19,7 +21,7 @@ pub struct Theorem {
     pub proof: String,
     pub significance: String,
     pub status: String,
-    pub created_at: String,
+    pub created_at: u64,
 }
 
 pub type AppState = Arc<(DataStore, ApiKeyStore, SearchController, Config)>;
@@ -30,14 +32,29 @@ fn find_theorem(store: &DataStore, id: &str) -> Option<Theorem> {
 
 // ── Pages ──
 
-pub async fn index(State(state): State<AppState>) -> impl IntoResponse {
+#[derive(Deserialize)]
+pub struct IndexQuery {
+    goal: Option<String>,
+}
+
+pub async fn index(
+    State(state): State<AppState>,
+    Query(query): Query<IndexQuery>,
+) -> impl IntoResponse {
     let (store, api_key, _, _) = &*state;
     let theorems = store.load_theorems();
     let stats = compute_stats(&theorems);
     let progress = store.get_progress();
     let key_masked = api_key.masked_key();
     let key_configured = api_key.is_configured();
-    Html(templates::index_page(&theorems, &stats, &progress, &key_masked, key_configured))
+    Html(templates::index_page(
+        &theorems,
+        &stats,
+        &progress,
+        &key_masked,
+        key_configured,
+        query.goal.as_deref(),
+    ))
 }
 
 pub async fn theorems(State(state): State<AppState>) -> impl IntoResponse {
@@ -107,6 +124,76 @@ pub async fn stop_search(State(state): State<AppState>) -> Redirect {
     Redirect::to("/")
 }
 
+/// Picks a goal from the curated library for users who don't know what to search for.
+/// Weighted toward easy/medium difficulty; open problems are excluded since they aren't
+/// provable and would just look like a failed search to someone unfamiliar with the domain.
+/// If `category` is given, restricts the pool to that category (matched by name).
+fn pick_random_goal(category: Option<&str>) -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let mut pool: Vec<&str> = Vec::new();
+    for (cat_name, goals) in crate::templates::GOAL_CATEGORIES {
+        if let Some(wanted) = category {
+            if *cat_name != wanted {
+                continue;
+            }
+        }
+        for &(goal, _desc, difficulty) in goals.iter() {
+            let weight = match difficulty {
+                "easy" => 3,
+                "medium" => 2,
+                "hard" => 1,
+                _ => 0,
+            };
+            for _ in 0..weight {
+                pool.push(goal);
+            }
+        }
+    }
+
+    // A category made entirely of "open" goals would leave the pool empty; fall
+    // back to the full library rather than panicking on an empty index.
+    if pool.is_empty() {
+        return pick_random_goal(None);
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .subsec_nanos() as usize;
+    pool[nanos % pool.len()].to_string()
+}
+
+#[derive(Deserialize)]
+pub struct RandomSearchForm {
+    #[serde(default)]
+    pub category: Option<String>,
+}
+
+pub async fn start_random_search(
+    State(state): State<AppState>,
+    Form(form): Form<RandomSearchForm>,
+) -> Redirect {
+    let (store, _, search, base_config) = &*state;
+
+    let mut config = base_config.clone();
+    config.discovery.backend = BackendMode::Symbolic;
+    config.search.initial_goal = pick_random_goal(form.category.as_deref());
+
+    let max_iter = config.search.max_branches * 100;
+    let mut progress = store.get_progress();
+    progress.running = true;
+    progress.mode = "symbolic".to_string();
+    progress.iterations = 0;
+    progress.max_iterations = max_iter;
+    progress.states_explored = 0;
+    progress.branches_pruned = 0;
+    store.update_progress(progress);
+
+    search.start(config).await;
+    Redirect::to("/")
+}
+
 // ── Actions ──
 
 pub async fn accept_theorem(
@@ -134,6 +221,17 @@ pub async fn flag_for_submission(
 }
 
 // ── HTMX Fragments ──
+
+pub async fn theorems_fragment(State(state): State<AppState>) -> impl IntoResponse {
+    let theorems = state.0.load_theorems();
+    Html(templates::theorems_fragment(&theorems))
+}
+
+pub async fn progress_fragment(State(state): State<AppState>) -> impl IntoResponse {
+    let (store, api_key, _, _) = &*state;
+    let progress = store.get_progress();
+    Html(templates::progress_fragment(&progress, api_key.is_configured()))
+}
 
 pub async fn minimized_proof(
     State(state): State<AppState>,
@@ -347,6 +445,21 @@ pub async fn update_api_key(
         (StatusCode::BAD_REQUEST, e)
     })?;
     Ok(Redirect::to("/settings"))
+}
+
+// ── Discover Goals Page ──
+
+pub async fn discover_goals() -> impl IntoResponse {
+    Html(templates::discover_goals_page())
+}
+
+// ── Sorry Hunt Page ──
+
+pub async fn sorry_hunt() -> impl IntoResponse {
+    // Scan the lean-src directory for sorries
+    let lean_src = StdPath::new("lean-src");
+    let sorries = scan_sorries(lean_src).unwrap_or_default();
+    Html(templates::sorry_hunt_page(&sorries))
 }
 
 // ── Helpers ──

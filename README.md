@@ -52,7 +52,7 @@ For AI mode only:
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/anthropics/tpt-syntaxis.git
+git clone https://github.com/tpt-solutions/tpt-syntaxis.git
 cd tpt-syntaxis
 
 # 2. Install Rust toolchain (pinned in rust-toolchain.toml)
@@ -65,6 +65,9 @@ curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf 
 cargo install just
 
 # 5. Build everything
+# NOTE: this project depends on Mathlib (see lakefile.lean). The first build
+# fetches Mathlib and its prebuilt .olean cache via `lake exe cache get` — a
+# multi-gigabyte download. Subsequent builds are incremental and much faster.
 just build
 ```
 
@@ -105,7 +108,7 @@ just run
 
 | Mode | How It Works | When to Use | Cost |
 |------|-------------|-------------|------|
-| **Symbolic** | BFS over simp lemma database, SMT solvers for arithmetic | Laptop, offline, deterministic | **Zero** |
+| **Symbolic** | Beam search over simp-lemma matches + power tactics (`norm_num`, `ring`, `omega`, `linarith`, `aesop`), kernel-verified before recording | Laptop, offline, deterministic | **Zero** |
 | **AI** | LLM guesses tactics based on semantic understanding | Abstract, creative leaps | API calls |
 | **Hybrid** | AI compass suggests strategy; symbolic engine grinds subgoals | Default for serious discovery | API calls |
 
@@ -185,13 +188,16 @@ just dashboard
 
 | Page | What It Shows |
 |------|---------------|
-| **Home** (`/`) | Stats cards + theorem list with accept/reject/flag buttons |
+| **Home** (`/`) | Stats cards + theorem list with accept/reject/flag buttons, search panel with a 🎲 "Surprise Me" random-goal action |
 | **Theorem Detail** (`/theorems/:id`) | Statement, original proof, minimized proof, Mathlib diff |
 | **Tactic Profile** (`/theorems/:id/profile`) | Timing breakdown per tactic step |
 | **Proof Tree** (`/theorems/:id/tree`) | ASCII visualization of proof structure |
 | **Suggestions** (`/theorems/:id/suggest`) | Recommended tactics + similar theorems |
+| **Discover Goals** (`/discover`) | Category cards (Arithmetic, Number Theory, Topology, etc.) — pick one to run a random search scoped to that category |
+| **Sorry Hunt** (`/sorry-hunt`) | Lists `sorry`s found in the Lean sources; pick one to use its statement as a search goal |
 | **Coverage** (`/coverage`) | Mathlib coverage statistics |
 | **Stats** (`/stats`) | Overall dashboard statistics |
+| **Settings** (`/settings`) | Configure the OpenRouter API key for AI/Hybrid mode |
 
 ### Dashboard Actions
 
@@ -451,7 +457,7 @@ pub trait DiscoveryBackend: Send + Sync {
 
 ### 3. Kernel Verification
 
-Every proof is verified by the Lean 4 kernel — the sole source of truth. The kernel is a small (~6,000 lines) proof checker that has been heavily audited by the formal methods community.
+The search backends propose candidate tactic sequences using cheap heuristics — they never touch the real elaborator. Before a candidate is ever recorded as a discovery, `tpt-syntaxis-core::verify` compiles it as a real theorem (`lake env lean` against the project's Mathlib dependency) and only accepts it if the Lean 4 kernel actually checks it. A heuristic "success" that doesn't survive this step is discarded, never recorded — the kernel is the sole source of truth, not the search's own opinion of itself.
 
 ### 4. Proof Minimization
 
@@ -531,7 +537,7 @@ GitHub Actions runs on every push:
 1. `cargo fmt --all -- --check`
 2. `cargo clippy --workspace -- -D warnings`
 3. `cargo test --workspace`
-4. `lake build` + `lake env lean --run Main.lean`
+4. `lake build` + `lake env lean --run lean-src/Main.lean`
 5. `cargo publish --dry-run` (PRs only)
 
 Tag-triggered release workflow publishes to crates.io in dependency order.

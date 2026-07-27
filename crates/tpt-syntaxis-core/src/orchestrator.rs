@@ -9,6 +9,44 @@ use crate::config::{BackendMode, Config};
 use crate::discovery_output::{DiscoveryWriter, ProgressRecord};
 use crate::openrouter::OpenRouterClient;
 use crate::search::{BeamSearch, MctsSearch, ProgressCallback, SearchProgress};
+use crate::verify;
+
+/// Goal statements can reference Mathlib symbols the search backends know
+/// nothing about (they only produce tactic names). This maps a few keywords
+/// to the Mathlib imports needed for the *statement itself* to parse; a
+/// missing entry just makes verification correctly fail closed rather than
+/// falsely accept, so this only needs to be extended as new goal domains
+/// come up — it can never cause an incorrect "verified".
+fn extra_imports_for_goal(goal: &str) -> Vec<&'static str> {
+    let mut imports = Vec::new();
+    let checks: &[(&str, &[&str])] = &[
+        ("Prime", &["Mathlib.Data.Nat.Prime.Basic"]),
+        ("Matrix", &["Mathlib.Data.Matrix.Basic"]),
+        ("IsOpen", &["Mathlib.Topology.Order.OrderClosed", "Mathlib.Topology.Instances.Real"]),
+        ("IsClosed", &["Mathlib.Topology.Order.OrderClosed", "Mathlib.Topology.Instances.Real"]),
+        ("ContinuousOn", &["Mathlib.Topology.ContinuousOn", "Mathlib.Topology.Instances.Real"]),
+        ("HasDerivAt", &["Mathlib.Analysis.Calculus.Deriv.Basic"]),
+        ("Real.exp", &["Mathlib.Analysis.SpecialFunctions.Exp"]),
+        ("Real.sin", &["Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic"]),
+        ("Real.cos", &["Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic"]),
+        ("Finset", &["Mathlib.Data.Finset.Basic"]),
+        ("gcd", &["Mathlib.Data.Nat.GCD.Basic"]),
+        ("Gcd", &["Mathlib.Data.Nat.GCD.Basic"]),
+        ("List.", &["Mathlib.Data.List.Basic"]),
+        ("Set.", &["Mathlib.Data.Set.Basic"]),
+        ("LinearIndependent", &["Mathlib.LinearAlgebra.LinearIndependent"]),
+    ];
+    for (keyword, mods) in checks {
+        if goal.contains(keyword) {
+            for m in *mods {
+                if !imports.contains(m) {
+                    imports.push(*m);
+                }
+            }
+        }
+    }
+    imports
+}
 
 pub struct Orchestrator {
     config: Config,
@@ -70,12 +108,7 @@ impl Orchestrator {
         let result = search.search_with_progress(&initial, Some(progress_callback)).await?;
 
         if result.success && !result.proof.is_empty() {
-            self.writer.write_discovery(
-                &format!("symbolic_{}", goal.replace(' ', "_").replace('+', "plus").replace('=', "eq")),
-                &format!("Proved by symbolic search: {}", goal),
-                &result.proof,
-                "NovelButSimple",
-            );
+            self.verify_and_record(goal, &result.proof, "symbolic").await;
         }
 
         self.writer.mark_search_finished(&result, "symbolic", 100);
@@ -148,12 +181,7 @@ impl Orchestrator {
         let result = mcts.search_with_progress(&initial, Some(progress_callback)).await?;
 
         if result.success && !result.proof.is_empty() {
-            self.writer.write_discovery(
-                &format!("hybrid_{}", goal.replace(' ', "_").replace('+', "plus").replace('=', "eq")),
-                &format!("Discovered by hybrid MCTS search: {}", goal),
-                &result.proof,
-                "NovelAndDeep",
-            );
+            self.verify_and_record(goal, &result.proof, "hybrid").await;
         }
 
         self.writer.mark_search_finished(&result, "hybrid", max_iter);
@@ -165,6 +193,40 @@ impl Orchestrator {
 
         drop(compass);
         Ok(())
+    }
+
+    /// Compiles a heuristically-"found" proof against the real Lean kernel
+    /// before ever writing it to `discoveries.jsonl`. The search backends'
+    /// notion of success is just pattern-matching on tactic names — this is
+    /// the only point where that gets checked against ground truth.
+    async fn verify_and_record(&self, goal: &str, proof: &[String], mode: &str) {
+        let workspace_root = std::env::current_dir().unwrap_or_else(|_| ".".into());
+        let extra_imports = extra_imports_for_goal(goal);
+
+        let outcome = verify::verify_proof(&workspace_root, goal, proof, &extra_imports).await;
+
+        match outcome {
+            Ok(outcome) if outcome.verified => {
+                let slug = goal.replace(' ', "_").replace('+', "plus").replace('=', "eq");
+                self.writer.write_discovery(
+                    &format!("{mode}_{slug}"),
+                    &format!("Kernel-verified by {mode} search: {goal}"),
+                    proof,
+                    if mode == "hybrid" { "NovelAndDeep" } else { "NovelButSimple" },
+                );
+                info!("Kernel verification PASSED for goal: {}", goal);
+            }
+            Ok(outcome) => {
+                info!(
+                    "Kernel verification FAILED for goal: {} — heuristic search claimed success \
+                     but the proof did not actually check; discarding. Log: {}",
+                    goal, outcome.log
+                );
+            }
+            Err(e) => {
+                info!("Kernel verification could not run for goal: {} — {}", goal, e);
+            }
+        }
     }
 
     fn create_progress_callback(&self, mode: &str, _max_iterations: usize) -> ProgressCallback {

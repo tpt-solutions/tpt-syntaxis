@@ -160,7 +160,7 @@ Crates: `tpt-syntaxis-publish`, `tpt-syntaxis-dashboard`
 - [x] `tpt-syntaxis-core` picks one, reads theorem statement + surrounding definitions
 - [x] Compass analyzes statement, suggests strategy
 - [x] Symbolic backend executes strategy, grinds subgoals
-- [ ] Lean kernel verifies; `sorry` is gone (requires running Lean server)
+- [x] Lean kernel verifies; `sorry` is gone (`tpt-syntaxis-core::verify` compiles each candidate via `lake env lean` before recording)
 - [x] `tpt-syntaxis-publish` auto-formats and opens PR ("Resolved sorry in `X`. Proof generated and verified by TPT Syntaxis.")
 
 ---

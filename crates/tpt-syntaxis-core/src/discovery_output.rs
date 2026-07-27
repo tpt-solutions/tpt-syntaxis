@@ -40,18 +40,19 @@ pub struct DiscoveryWriter {
 impl DiscoveryWriter {
     pub fn new(data_dir: &Path) -> Self {
         fs::create_dir_all(data_dir).ok();
+        let discoveries_path = data_dir.join("discoveries.jsonl");
+        // Seed the counter from existing records so ids stay unique across
+        // process restarts — each run otherwise starts a fresh Orchestrator
+        // with a fresh counter, colliding every new discovery onto "disc-1".
+        let existing = fs::read_to_string(&discoveries_path)
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| !l.is_empty())
+            .count() as u64;
         Self {
-            discoveries_path: data_dir.join("discoveries.jsonl"),
+            discoveries_path,
             progress_path: data_dir.join("progress.json"),
-            counter: Arc::new(Mutex::new(0)),
-        }
-    }
-
-    pub fn clone(&self) -> Self {
-        Self {
-            discoveries_path: self.discoveries_path.clone(),
-            progress_path: self.progress_path.clone(),
-            counter: Arc::clone(&self.counter),
+            counter: Arc::new(Mutex::new(existing)),
         }
     }
 
@@ -62,6 +63,19 @@ impl DiscoveryWriter {
         proof: &[String],
         significance: &str,
     ) {
+        let proof_joined = proof.join("\n");
+        // Re-running the same goal (e.g. the config default, or a re-clicked
+        // "Surprise Me" pick) re-derives an identical proof every time; without
+        // this check each run appends a fresh duplicate row and the dashboard
+        // fills up with copies of the same theorem instead of new discoveries.
+        if self.discovery_exists(theorem_name, &proof_joined) {
+            tracing::info!(
+                "Discovery already recorded, skipping duplicate: {}",
+                theorem_name
+            );
+            return;
+        }
+
         let id = {
             let mut c = self.counter.lock().unwrap();
             *c += 1;
@@ -72,7 +86,7 @@ impl DiscoveryWriter {
             id: format!("disc-{}", id),
             name: theorem_name.to_string(),
             statement: statement.to_string(),
-            proof: proof.join("\n"),
+            proof: proof_joined,
             significance: significance.to_string(),
             status: "pending".to_string(),
             created_at: std::time::SystemTime::now()
@@ -92,6 +106,17 @@ impl DiscoveryWriter {
         }
 
         tracing::info!("Discovery recorded: {} — {}", theorem_name, significance);
+    }
+
+    fn discovery_exists(&self, theorem_name: &str, proof_joined: &str) -> bool {
+        let Ok(contents) = fs::read_to_string(&self.discoveries_path) else {
+            return false;
+        };
+        contents.lines().any(|line| {
+            serde_json::from_str::<DiscoveryRecord>(line)
+                .map(|r| r.name == theorem_name && r.proof == proof_joined)
+                .unwrap_or(false)
+        })
     }
 
     pub fn update_progress(&self, progress: &ProgressRecord) {

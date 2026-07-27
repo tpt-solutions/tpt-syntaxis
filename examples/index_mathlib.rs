@@ -32,7 +32,7 @@ fn main() {
     // Build vector index for semantic search
     index.build_vector_index();
 
-    println!("Built index with {} entries", index.len());
+    println!("Built index with {} entries", index.entries.len());
     println!("Namespaces: {:?}", index.namespaces());
     println!();
 

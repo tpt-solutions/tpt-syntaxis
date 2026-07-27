@@ -43,6 +43,8 @@ async fn main() -> Result<()> {
         .route("/", get(handlers::index))
         .route("/theorems", get(handlers::theorems))
         .route("/theorems/:id", get(handlers::theorem_detail))
+        .route("/discover", get(handlers::discover_goals))
+        .route("/sorry-hunt", get(handlers::sorry_hunt))
         .route("/settings", get(handlers::settings_page))
         .route("/coverage", get(handlers::coverage))
         .route("/stats", get(handlers::stats))
@@ -54,12 +56,16 @@ async fn main() -> Result<()> {
         // Search control
         .route("/search/start", post(handlers::start_search))
         .route("/search/stop", post(handlers::stop_search))
+        .route("/search/random", post(handlers::start_random_search))
         // HTMX fragments
         .route("/theorems/:id/minimized", get(handlers::minimized_proof))
         .route("/theorems/:id/diff", get(handlers::mathlib_diff))
         .route("/theorems/:id/profile", get(handlers::theorem_profile))
         .route("/theorems/:id/tree", get(handlers::proof_tree))
         .route("/theorems/:id/suggest", get(handlers::tactic_suggestions))
+        // Live update fragments (no page reload!)
+        .route("/theorems/fragment", get(handlers::theorems_fragment))
+        .route("/progress/fragment", get(handlers::progress_fragment))
         // API
         .route("/api/progress", get(handlers::progress))
         .with_state(state);
@@ -68,7 +74,35 @@ async fn main() -> Result<()> {
     tracing::info!("Dashboard listening on http://{}", addr);
 
     let listener = tokio::net::TcpListener::bind(&addr).await?;
-    axum::serve(listener, app).await?;
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
 
     Ok(())
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        tokio::signal::ctrl_c()
+            .await
+            .expect("failed to install Ctrl+C handler");
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("failed to install SIGTERM handler")
+            .recv()
+            .await;
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+
+    tracing::info!("Shutdown signal received, closing dashboard");
 }
