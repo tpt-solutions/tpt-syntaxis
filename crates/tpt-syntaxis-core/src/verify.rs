@@ -31,7 +31,10 @@ pub struct VerifyOutcome {
 /// acceptance.
 fn imports_for_tactic(tactic: &str) -> &'static [&'static str] {
     if tactic.starts_with("norm_num") {
-        &["Mathlib.Tactic.NormNum.Basic", "Mathlib.Tactic.NormNum.Prime"]
+        &[
+            "Mathlib.Tactic.NormNum.Basic",
+            "Mathlib.Tactic.NormNum.Prime",
+        ]
     } else if tactic.starts_with("ring") {
         &["Mathlib.Tactic.Ring"]
     } else if tactic.starts_with("linarith") {

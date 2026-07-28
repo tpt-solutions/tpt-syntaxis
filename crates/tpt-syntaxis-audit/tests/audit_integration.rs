@@ -1,5 +1,5 @@
 use tpt_syntaxis_audit::{
-    AxiomChecker, SignificanceClassifier, Auditor, Significance, AuditParams,
+    AuditParams, Auditor, AxiomChecker, Significance, SignificanceClassifier,
 };
 
 #[test]
@@ -51,10 +51,7 @@ fn test_axiom_checker_comprehensive() {
     let checker = AxiomChecker::new();
 
     // All safe
-    assert!(checker.is_safe(&[
-        "Nat.add_comm".to_string(),
-        "Nat.mul_assoc".to_string(),
-    ]));
+    assert!(checker.is_safe(&["Nat.add_comm".to_string(), "Nat.mul_assoc".to_string(),]));
 
     // Has sorry
     assert!(!checker.is_safe(&["sorry".to_string()]));

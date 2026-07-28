@@ -26,14 +26,23 @@ impl ProofTree {
         for node in &self.nodes {
             let x = node.id * (node_width + h_gap) + 10;
             let y = node.depth * (node_height + v_gap) + 40;
-            let class = if node.is_terminal { "node-terminal" } else { "node" };
+            let class = if node.is_terminal {
+                "node-terminal"
+            } else {
+                "node"
+            };
 
             svg.push_str(&format!(
                 r#"<rect x="{}" y="{}" width="{}" height="{}" class="{}"/>
 <text x="{}" y="{}" class="label">{}</text>
 "#,
-                x, y, node_width, node_height, class,
-                x + node_width / 2, y + node_height / 2,
+                x,
+                y,
+                node_width,
+                node_height,
+                class,
+                x + node_width / 2,
+                y + node_height / 2,
                 truncate(&node.tactic, 18)
             ));
 

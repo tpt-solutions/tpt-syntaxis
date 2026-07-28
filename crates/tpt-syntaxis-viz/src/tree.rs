@@ -35,15 +35,28 @@ impl ProofTree {
 
         // Build tree from flat proof steps
         // Opening tactics create branches, closing tactics are leaves
-        let opening_tactics = ["intro", "cases", "induction", "constructor", "have", "let", "rcases", "obtain"];
+        let opening_tactics = [
+            "intro",
+            "cases",
+            "induction",
+            "constructor",
+            "have",
+            "let",
+            "rcases",
+            "obtain",
+        ];
 
         let mut current_parent = 0;
         let mut depth = 0;
 
         for (i, step) in proof.steps.iter().enumerate() {
             let is_opening = opening_tactics.iter().any(|ot| step.tactic.starts_with(ot));
-            let is_closing = ["norm_num", "ring", "omega", "linarith", "aesop", "trivial",
-                "decide", "exact", "done", "refl", "simp"].iter().any(|ct| step.tactic.starts_with(ct));
+            let is_closing = [
+                "norm_num", "ring", "omega", "linarith", "aesop", "trivial", "decide", "exact",
+                "done", "refl", "simp",
+            ]
+            .iter()
+            .any(|ct| step.tactic.starts_with(ct));
 
             if is_opening {
                 depth += 1;
@@ -126,7 +139,10 @@ impl ProofTree {
     }
 
     pub fn leaf_count(&self) -> usize {
-        self.nodes.iter().filter(|n| n.is_terminal || n.children.is_empty()).count()
+        self.nodes
+            .iter()
+            .filter(|n| n.is_terminal || n.children.is_empty())
+            .count()
     }
 }
 
@@ -169,13 +185,11 @@ mod tests {
         let proof = TacticProof {
             theorem_name: "test".to_string(),
             statement: "theorem test : True".to_string(),
-            steps: vec![
-                tpt_syntaxis_minimize::TacticStep {
-                    tactic: "trivial".to_string(),
-                    line_number: 1,
-                    is_opening: false,
-                },
-            ],
+            steps: vec![tpt_syntaxis_minimize::TacticStep {
+                tactic: "trivial".to_string(),
+                line_number: 1,
+                is_opening: false,
+            }],
         };
 
         let tree = ProofTree::from_tactic_proof(&proof);

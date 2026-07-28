@@ -22,19 +22,46 @@ fn extra_imports_for_goal(goal: &str) -> Vec<&'static str> {
     let checks: &[(&str, &[&str])] = &[
         ("Prime", &["Mathlib.Data.Nat.Prime.Basic"]),
         ("Matrix", &["Mathlib.Data.Matrix.Basic"]),
-        ("IsOpen", &["Mathlib.Topology.Order.OrderClosed", "Mathlib.Topology.Instances.Real"]),
-        ("IsClosed", &["Mathlib.Topology.Order.OrderClosed", "Mathlib.Topology.Instances.Real"]),
-        ("ContinuousOn", &["Mathlib.Topology.ContinuousOn", "Mathlib.Topology.Instances.Real"]),
+        (
+            "IsOpen",
+            &[
+                "Mathlib.Topology.Order.OrderClosed",
+                "Mathlib.Topology.Instances.Real",
+            ],
+        ),
+        (
+            "IsClosed",
+            &[
+                "Mathlib.Topology.Order.OrderClosed",
+                "Mathlib.Topology.Instances.Real",
+            ],
+        ),
+        (
+            "ContinuousOn",
+            &[
+                "Mathlib.Topology.ContinuousOn",
+                "Mathlib.Topology.Instances.Real",
+            ],
+        ),
         ("HasDerivAt", &["Mathlib.Analysis.Calculus.Deriv.Basic"]),
         ("Real.exp", &["Mathlib.Analysis.SpecialFunctions.Exp"]),
-        ("Real.sin", &["Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic"]),
-        ("Real.cos", &["Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic"]),
+        (
+            "Real.sin",
+            &["Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic"],
+        ),
+        (
+            "Real.cos",
+            &["Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic"],
+        ),
         ("Finset", &["Mathlib.Data.Finset.Basic"]),
         ("gcd", &["Mathlib.Data.Nat.GCD.Basic"]),
         ("Gcd", &["Mathlib.Data.Nat.GCD.Basic"]),
         ("List.", &["Mathlib.Data.List.Basic"]),
         ("Set.", &["Mathlib.Data.Set.Basic"]),
-        ("LinearIndependent", &["Mathlib.LinearAlgebra.LinearIndependent"]),
+        (
+            "LinearIndependent",
+            &["Mathlib.LinearAlgebra.LinearIndependent"],
+        ),
     ];
     for (keyword, mods) in checks {
         if goal.contains(keyword) {
@@ -83,7 +110,8 @@ impl Orchestrator {
         let mode_name = format!("{:?}", self.config.discovery.backend).to_lowercase();
         info!("TPT Syntaxis starting in {} mode", mode_name);
 
-        self.writer.mark_search_started(&mode_name, self.config.search.max_branches * 100);
+        self.writer
+            .mark_search_started(&mode_name, self.config.search.max_branches * 100);
 
         match &self.config.discovery.backend {
             BackendMode::Symbolic => {
@@ -112,11 +140,14 @@ impl Orchestrator {
         info!("Symbolic search targeting goal: {}", goal);
 
         let progress_callback = self.create_progress_callback("symbolic", 100);
-        let result = search.search_with_progress(&initial, Some(progress_callback)).await?;
+        let result = search
+            .search_with_progress(&initial, Some(progress_callback))
+            .await?;
 
         if result.success && !result.proof.is_empty() {
             self.writer.mark_verifying(&result, "symbolic", 100);
-            self.verify_and_record(goal, &result.proof, "symbolic").await;
+            self.verify_and_record(goal, &result.proof, "symbolic")
+                .await;
         }
 
         self.writer.mark_search_finished(&result, "symbolic", 100);
@@ -145,7 +176,12 @@ impl Orchestrator {
 
         if !suggestions.is_empty() {
             self.writer.write_discovery(
-                &format!("ai_{}", goal.replace(' ', "_").replace('+', "plus").replace('=', "eq")),
+                &format!(
+                    "ai_{}",
+                    goal.replace(' ', "_")
+                        .replace('+', "plus")
+                        .replace('=', "eq")
+                ),
                 &format!("AI-suggested tactics for: {}", goal),
                 &suggestions,
                 "NovelButSimple",
@@ -172,10 +208,7 @@ impl Orchestrator {
             &self.config.ai.openrouter.base_url,
         );
 
-        let compass = SearchCompass::new(
-            client,
-            &self.config.ai.openrouter.compass_model,
-        );
+        let compass = SearchCompass::new(client, &self.config.ai.openrouter.compass_model);
 
         let backend = backend_from_mode(&BackendMode::Hybrid);
         let max_iter = self.config.search.max_branches * 100;
@@ -186,14 +219,17 @@ impl Orchestrator {
         info!("Hybrid search targeting goal: {}", goal);
 
         let progress_callback = self.create_progress_callback("hybrid", max_iter);
-        let result = mcts.search_with_progress(&initial, Some(progress_callback)).await?;
+        let result = mcts
+            .search_with_progress(&initial, Some(progress_callback))
+            .await?;
 
         if result.success && !result.proof.is_empty() {
             self.writer.mark_verifying(&result, "hybrid", max_iter);
             self.verify_and_record(goal, &result.proof, "hybrid").await;
         }
 
-        self.writer.mark_search_finished(&result, "hybrid", max_iter);
+        self.writer
+            .mark_search_finished(&result, "hybrid", max_iter);
 
         info!(
             "Hybrid search complete: success={}, explored={}, pruned={}",
@@ -216,12 +252,19 @@ impl Orchestrator {
 
         match outcome {
             Ok(outcome) if outcome.verified => {
-                let slug = goal.replace(' ', "_").replace('+', "plus").replace('=', "eq");
+                let slug = goal
+                    .replace(' ', "_")
+                    .replace('+', "plus")
+                    .replace('=', "eq");
                 self.writer.write_discovery(
                     &format!("{mode}_{slug}"),
                     &format!("Kernel-verified by {mode} search: {goal}"),
                     proof,
-                    if mode == "hybrid" { "NovelAndDeep" } else { "NovelButSimple" },
+                    if mode == "hybrid" {
+                        "NovelAndDeep"
+                    } else {
+                        "NovelButSimple"
+                    },
                 );
                 info!("Kernel verification PASSED for goal: {}", goal);
             }
@@ -233,7 +276,10 @@ impl Orchestrator {
                 );
             }
             Err(e) => {
-                info!("Kernel verification could not run for goal: {} — {}", goal, e);
+                info!(
+                    "Kernel verification could not run for goal: {} — {}",
+                    goal, e
+                );
             }
         }
     }
@@ -241,21 +287,23 @@ impl Orchestrator {
     fn create_progress_callback(&self, mode: &str, _max_iterations: usize) -> ProgressCallback {
         let writer = self.writer.clone();
         let mode = mode.to_string();
-        
-        Arc::new(Mutex::new(Some(Box::new(move |progress: &SearchProgress| {
-            let record = ProgressRecord {
-                running: true,
-                iterations: progress.iteration,
-                max_iterations: progress.max_iterations,
-                states_explored: progress.states_explored,
-                branches_pruned: progress.branches_pruned,
-                discoveries: writer.count_discoveries(),
-                elapsed_ms: progress.elapsed_ms,
-                mode: mode.clone(),
-                started_at: None,
-            };
-            writer.update_progress(&record);
-        }))))
+
+        Arc::new(Mutex::new(Some(Box::new(
+            move |progress: &SearchProgress| {
+                let record = ProgressRecord {
+                    running: true,
+                    iterations: progress.iteration,
+                    max_iterations: progress.max_iterations,
+                    states_explored: progress.states_explored,
+                    branches_pruned: progress.branches_pruned,
+                    discoveries: writer.count_discoveries(),
+                    elapsed_ms: progress.elapsed_ms,
+                    mode: mode.clone(),
+                    started_at: None,
+                };
+                writer.update_progress(&record);
+            },
+        ))))
     }
 
     pub fn config(&self) -> &Config {

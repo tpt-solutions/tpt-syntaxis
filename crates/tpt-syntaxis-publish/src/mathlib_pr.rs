@@ -70,10 +70,7 @@ impl MathlibPrCreator {
     }
 
     async fn get_default_branch_sha(&self) -> Result<String> {
-        let url = format!(
-            "https://api.github.com/repos/{}",
-            self.mathlib_repo
-        );
+        let url = format!("https://api.github.com/repos/{}", self.mathlib_repo);
 
         let resp: Value = self
             .client
@@ -84,7 +81,10 @@ impl MathlibPrCreator {
             .json()
             .await?;
 
-        Ok(resp["default_branch"].as_str().unwrap_or("main").to_string())
+        Ok(resp["default_branch"]
+            .as_str()
+            .unwrap_or("main")
+            .to_string())
     }
 
     async fn commit_file(&self, branch: &str, path: &str, content: &str) -> Result<()> {
@@ -110,10 +110,7 @@ impl MathlibPrCreator {
     }
 
     async fn open_pr(&self, branch: &str, title: &str, body: &str) -> Result<PrResult> {
-        let url = format!(
-            "https://api.github.com/repos/{}/pulls",
-            self.mathlib_repo
-        );
+        let url = format!("https://api.github.com/repos/{}/pulls", self.mathlib_repo);
 
         let resp: Value = self
             .client

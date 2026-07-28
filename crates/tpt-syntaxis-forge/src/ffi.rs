@@ -1,5 +1,5 @@
-use crate::sat::{SatResult, SatSolver};
 use crate::number_theory;
+use crate::sat::{SatResult, SatSolver};
 
 /// C-FFI entry point for SAT solving.
 ///

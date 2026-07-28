@@ -68,8 +68,7 @@ impl Minimizer {
 
         info!(
             "Minimizing proof '{}' with {} steps (heuristic)",
-            current.theorem_name,
-            original_steps
+            current.theorem_name, original_steps
         );
 
         let mut improved = true;
@@ -83,8 +82,7 @@ impl Minimizer {
 
                 for start in 0..=current.steps.len() - window_size {
                     let window = &current.steps[start..start + window_size];
-                    let window_text: Vec<&str> =
-                        window.iter().map(|s| s.tactic.as_str()).collect();
+                    let window_text: Vec<&str> = window.iter().map(|s| s.tactic.as_str()).collect();
 
                     for tactic in &self.power_tactics {
                         if self.try_replace(&window_text, tactic) {
@@ -148,8 +146,7 @@ impl Minimizer {
 
         info!(
             "Minimizing proof '{}' with {} steps (kernel-verified)",
-            current.theorem_name,
-            original_steps
+            current.theorem_name, original_steps
         );
 
         let mut improved = true;
@@ -163,8 +160,7 @@ impl Minimizer {
 
                 for start in 0..=current.steps.len() - window_size {
                     let window = &current.steps[start..start + window_size];
-                    let window_text: Vec<&str> =
-                        window.iter().map(|s| s.tactic.as_str()).collect();
+                    let window_text: Vec<&str> = window.iter().map(|s| s.tactic.as_str()).collect();
 
                     for tactic in &self.power_tactics {
                         if self.try_replace(&window_text, tactic) {
@@ -235,9 +231,7 @@ impl Minimizer {
                     || window_text.contains("<")
                     || window_text.contains(">")
             }
-            "ring" => {
-                window_text.contains("+") || window_text.contains("*")
-            }
+            "ring" => window_text.contains("+") || window_text.contains("*"),
             "omega" => {
                 window_text.contains("Nat")
                     || window_text.contains("Int")

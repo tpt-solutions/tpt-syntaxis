@@ -1,4 +1,7 @@
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
+use walkdir::WalkDir;
 
 use crate::vector_index::VectorIndex;
 
@@ -78,7 +81,11 @@ impl MathlibIndex {
 
         // Symbolic boost: tag match
         for (i, entry) in self.entries.iter().enumerate() {
-            if entry.tags.iter().any(|t| t.to_lowercase().contains(&query.to_lowercase())) {
+            if entry
+                .tags
+                .iter()
+                .any(|t| t.to_lowercase().contains(&query.to_lowercase()))
+            {
                 scores[i].1 += 0.3;
             }
         }
@@ -156,16 +163,103 @@ impl MathlibIndex {
             .filter(|ns| theorem.name.starts_with(ns.as_str()))
             .count();
 
-        let tag_bonus: f64 = theorem.tags.iter().map(|t| {
-            match t.as_str() {
+        let tag_bonus: f64 = theorem
+            .tags
+            .iter()
+            .map(|t| match t.as_str() {
                 "fundamental" => 0.3,
                 "lemma" => 0.2,
                 "definition" => 0.1,
                 _ => 0.0,
-            }
-        }).sum();
+            })
+            .sum();
 
         (namespace_overlap as f64 * 0.2) + tag_bonus
+    }
+}
+
+/// Recursively scan a directory of `.lean` files and build a `MathlibIndex` from the
+/// `theorem`/`lemma`/`def` declarations found in them, tracking `namespace ... end`
+/// blocks so entries get dotted names (`Nat.add_comm`) the way a real Mathlib index would.
+///
+/// This is a line-based heuristic scanner (same approach as `LeanParser` and
+/// `sorry_scanner::scan_sorries`), not a full parse — it's meant to index a local
+/// Lean source tree (this repo's `lean-src/`, or a Mathlib checkout) well enough for
+/// `search_by_name` / `search_semantic` / `hybrid_search`, not to be a source of truth
+/// for anything the Lean kernel needs to check.
+pub fn build_index_from_dir(root: impl AsRef<Path>) -> MathlibIndex {
+    let mut index = MathlibIndex::new();
+
+    for entry in WalkDir::new(root)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().extension().is_some_and(|ext| ext == "lean"))
+    {
+        let path = entry.path();
+        if let Ok(content) = std::fs::read_to_string(path) {
+            index_file(&mut index, path, &content);
+        }
+    }
+
+    index.total_namespaces = index.namespaces().len();
+    index
+}
+
+fn index_file(index: &mut MathlibIndex, path: &Path, content: &str) {
+    let mut namespace_stack: Vec<String> = Vec::new();
+    let mut imports: Vec<String> = Vec::new();
+    let lines: Vec<&str> = content.lines().collect();
+
+    for (idx, line) in lines.iter().enumerate() {
+        let trimmed = line.trim();
+
+        if let Some(rest) = trimmed.strip_prefix("import ") {
+            imports.push(rest.trim().to_string());
+        } else if let Some(rest) = trimmed.strip_prefix("namespace ") {
+            namespace_stack.push(rest.trim().to_string());
+        } else if trimmed == "end" || trimmed.starts_with("end ") {
+            namespace_stack.pop();
+        } else if let Some((kind, bare_name)) = parse_declaration(trimmed) {
+            let name = if namespace_stack.is_empty() {
+                bare_name
+            } else {
+                format!("{}.{}", namespace_stack.join("."), bare_name)
+            };
+
+            let mut tags = vec![kind.to_string()];
+            let body_end = (idx + 1..lines.len())
+                .find(|&i| parse_declaration(lines[i].trim()).is_some())
+                .unwrap_or(lines.len());
+            if lines[idx..body_end].iter().any(|l| l.contains("sorry")) {
+                tags.push("sorry".to_string());
+            }
+
+            index.add_entry(IndexEntry {
+                name,
+                file: path.display().to_string(),
+                line: idx + 1,
+                statement: trimmed.to_string(),
+                imports: imports.clone(),
+                tags,
+            });
+        }
+    }
+}
+
+fn parse_declaration(trimmed: &str) -> Option<(&'static str, String)> {
+    let (kind, rest) = ["theorem ", "lemma ", "def "]
+        .iter()
+        .zip(["theorem", "lemma", "definition"])
+        .find_map(|(prefix, kind)| trimmed.strip_prefix(prefix).map(|r| (kind, r)))?;
+
+    let name = rest
+        .split(|c: char| c.is_whitespace() || c == '(' || c == ':' || c == '{' || c == '[')
+        .next()?
+        .to_string();
+    if name.is_empty() {
+        None
+    } else {
+        Some((kind, name))
     }
 }
 
@@ -287,5 +381,61 @@ mod tests {
         let index = MathlibIndex::new();
         let results = index.search_semantic("anything", 5);
         assert!(results.is_empty());
+    }
+
+    #[test]
+    fn test_build_index_from_dir() {
+        let dir =
+            std::env::temp_dir().join(format!("tpt_mathlib_index_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("Basic.lean"),
+            r#"
+import Mathlib.Init
+
+namespace Nat
+
+theorem add_comm (a b : Nat) : a + b = b + a := by
+  ring
+
+lemma mul_comm (a b : Nat) : a * b = b * a := by
+  sorry
+
+end Nat
+
+def helper (a : Nat) : Nat := a
+"#,
+        )
+        .unwrap();
+
+        let index = build_index_from_dir(&dir);
+        std::fs::remove_dir_all(&dir).ok();
+
+        assert_eq!(index.entries.len(), 3);
+
+        let add_comm = index
+            .entries
+            .iter()
+            .find(|e| e.name == "Nat.add_comm")
+            .expect("Nat.add_comm indexed");
+        assert_eq!(add_comm.tags, vec!["theorem".to_string()]);
+        assert!(add_comm.imports.contains(&"Mathlib.Init".to_string()));
+
+        let mul_comm = index
+            .entries
+            .iter()
+            .find(|e| e.name == "Nat.mul_comm")
+            .expect("Nat.mul_comm indexed");
+        assert!(mul_comm.tags.contains(&"sorry".to_string()));
+
+        let helper = index
+            .entries
+            .iter()
+            .find(|e| e.name == "helper")
+            .expect("helper indexed outside namespace after `end Nat`");
+        assert_eq!(helper.tags, vec!["definition".to_string()]);
+
+        assert_eq!(index.namespaces(), vec!["Nat".to_string()]);
+        assert_eq!(index.total_namespaces, 1);
     }
 }

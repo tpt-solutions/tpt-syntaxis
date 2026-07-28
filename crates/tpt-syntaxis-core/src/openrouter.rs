@@ -59,11 +59,7 @@ impl OpenRouterClient {
         }
     }
 
-    pub async fn complete(
-        &self,
-        model: &str,
-        prompt: &str,
-    ) -> anyhow::Result<String> {
+    pub async fn complete(&self, model: &str, prompt: &str) -> anyhow::Result<String> {
         self.complete_with_params(model, prompt, None, None).await
     }
 
@@ -99,17 +95,13 @@ impl OpenRouterClient {
         let body = response.text().await?;
 
         if !status.is_success() {
-            let err: OpenRouterError = serde_json::from_str(&body)
-                .unwrap_or(OpenRouterError {
-                    error: Some(ErrorDetail {
-                        message: body.clone(),
-                        code: None,
-                    }),
-                });
-            let msg = err
-                .error
-                .map(|e| e.message)
-                .unwrap_or_else(|| body);
+            let err: OpenRouterError = serde_json::from_str(&body).unwrap_or(OpenRouterError {
+                error: Some(ErrorDetail {
+                    message: body.clone(),
+                    code: None,
+                }),
+            });
+            let msg = err.error.map(|e| e.message).unwrap_or_else(|| body);
             anyhow::bail!("OpenRouter error ({}): {}", status, msg);
         }
 

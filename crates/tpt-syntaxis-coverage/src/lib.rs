@@ -1,5 +1,5 @@
 pub mod analyzer;
 pub mod graph;
 
-pub use analyzer::{CoverageReport, FileCoverage, NamespaceCoverage, CoverageAnalyzer};
-pub use graph::{DependencyGraph, DependencyEdge};
+pub use analyzer::{CoverageAnalyzer, CoverageReport, FileCoverage, NamespaceCoverage};
+pub use graph::{DependencyEdge, DependencyGraph};

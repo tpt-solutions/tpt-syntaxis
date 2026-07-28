@@ -1,8 +1,8 @@
-use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
-use tpt_syntaxis_extract::{MathlibIndex, SorryEntry};
+use std::collections::HashMap;
 #[cfg(test)]
 use tpt_syntaxis_extract::IndexEntry;
+use tpt_syntaxis_extract::{MathlibIndex, SorryEntry};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CoverageReport {
@@ -101,7 +101,11 @@ impl<'a> CoverageAnalyzer<'a> {
             })
             .collect();
 
-        file_coverage.sort_by(|a, b| a.coverage_pct.partial_cmp(&b.coverage_pct).unwrap_or(std::cmp::Ordering::Equal));
+        file_coverage.sort_by(|a, b| {
+            a.coverage_pct
+                .partial_cmp(&b.coverage_pct)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         file_coverage
     }
 
@@ -109,7 +113,12 @@ impl<'a> CoverageAnalyzer<'a> {
         let mut ns_map: HashMap<String, (usize, usize)> = HashMap::new();
 
         for entry in &self.index.entries {
-            let namespace = entry.name.split('.').next().unwrap_or("unknown").to_string();
+            let namespace = entry
+                .name
+                .split('.')
+                .next()
+                .unwrap_or("unknown")
+                .to_string();
             let ns = ns_map.entry(namespace).or_insert((0, 0));
             ns.0 += 1;
         }
@@ -140,7 +149,11 @@ impl<'a> CoverageAnalyzer<'a> {
             })
             .collect();
 
-        ns_coverage.sort_by(|a, b| a.coverage_pct.partial_cmp(&b.coverage_pct).unwrap_or(std::cmp::Ordering::Equal));
+        ns_coverage.sort_by(|a, b| {
+            a.coverage_pct
+                .partial_cmp(&b.coverage_pct)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         ns_coverage
     }
 
@@ -210,15 +223,13 @@ mod tests {
             tags: vec![],
         });
 
-        let sorry_entries = vec![
-            SorryEntry {
-                file_path: "A.lean".to_string(),
-                line_number: 1,
-                theorem_name: Some("A.thm1".to_string()),
-                theorem_statement: String::new(),
-                surrounding_context: String::new(),
-            },
-        ];
+        let sorry_entries = vec![SorryEntry {
+            file_path: "A.lean".to_string(),
+            line_number: 1,
+            theorem_name: Some("A.thm1".to_string()),
+            theorem_statement: String::new(),
+            surrounding_context: String::new(),
+        }];
 
         let analyzer = CoverageAnalyzer::new(&index, sorry_entries);
         let hotspots = analyzer.sorry_hotspots(5);

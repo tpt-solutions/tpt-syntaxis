@@ -112,7 +112,27 @@ impl Auditor {
         let words: Vec<&str> = statement.split_whitespace().collect();
         words.iter().all(|w| {
             self.standard_definitions.iter().any(|d| d == w)
-                || w.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.' || c == '\'' || c == ':' || c == '(' || c == ')' || c == '+' || c == '-' || c == '*' || c == '=' || c == ',' || c == ';' || c == '→' || c == '↔' || c == '≤' || c == '≥' || c == '⊓' || c == '⊔')
+                || w.chars().all(|c| {
+                    c.is_alphanumeric()
+                        || c == '_'
+                        || c == '.'
+                        || c == '\''
+                        || c == ':'
+                        || c == '('
+                        || c == ')'
+                        || c == '+'
+                        || c == '-'
+                        || c == '*'
+                        || c == '='
+                        || c == ','
+                        || c == ';'
+                        || c == '→'
+                        || c == '↔'
+                        || c == '≤'
+                        || c == '≥'
+                        || c == '⊓'
+                        || c == '⊔'
+                })
         })
     }
 }

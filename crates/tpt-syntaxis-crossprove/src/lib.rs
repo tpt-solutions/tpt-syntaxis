@@ -1,5 +1,5 @@
-pub mod translator;
 pub mod tactics;
+pub mod translator;
 
-pub use translator::{CrossProver, TranslationResult, Prover};
 pub use tactics::TacticTranslator;
+pub use translator::{CrossProver, Prover, TranslationResult};

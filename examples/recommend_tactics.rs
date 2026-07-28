@@ -1,19 +1,39 @@
 /// Example: Get tactic recommendations for a goal.
 ///
 /// Usage: cargo run --example recommend_tactics
-use tpt_syntaxis_extract::{MathlibIndex, IndexEntry};
-use tpt_syntaxis_suggest::{Recommender, RecommendationContext};
+use tpt_syntaxis_extract::{IndexEntry, MathlibIndex};
+use tpt_syntaxis_suggest::{RecommendationContext, Recommender};
 
 fn main() {
     let mut index = MathlibIndex::new();
 
     // Populate with sample theorems
     let theorems = vec![
-        ("Nat.add_comm", "theorem Nat.add_comm (a b : Nat) : a + b = b + a", vec!["fundamental"]),
-        ("Nat.mul_comm", "theorem Nat.mul_comm (a b : Nat) : a * b = b * a", vec!["fundamental"]),
-        ("Nat.add_zero", "theorem Nat.add_zero (a : Nat) : a + 0 = a", vec!["fundamental"]),
-        ("List.length_nil", "theorem List.length_nil : List.length [] = 0", vec!["list"]),
-        ("Int.add_comm", "theorem Int.add_comm (a b : Int) : a + b = b + a", vec!["fundamental"]),
+        (
+            "Nat.add_comm",
+            "theorem Nat.add_comm (a b : Nat) : a + b = b + a",
+            vec!["fundamental"],
+        ),
+        (
+            "Nat.mul_comm",
+            "theorem Nat.mul_comm (a b : Nat) : a * b = b * a",
+            vec!["fundamental"],
+        ),
+        (
+            "Nat.add_zero",
+            "theorem Nat.add_zero (a : Nat) : a + 0 = a",
+            vec!["fundamental"],
+        ),
+        (
+            "List.length_nil",
+            "theorem List.length_nil : List.length [] = 0",
+            vec!["list"],
+        ),
+        (
+            "Int.add_comm",
+            "theorem Int.add_comm (a b : Int) : a + b = b + a",
+            vec!["fundamental"],
+        ),
     ];
 
     for (name, statement, tags) in theorems {
@@ -40,7 +60,12 @@ fn main() {
     println!("=== Recommendations for: a + b = b + a ===\n");
     let recs = recommender.recommend(&ctx, 5);
     for (i, rec) in recs.iter().enumerate() {
-        println!("  {}. {} ({:.0}% confidence)", i + 1, rec.tactic, rec.confidence * 100.0);
+        println!(
+            "  {}. {} ({:.0}% confidence)",
+            i + 1,
+            rec.tactic,
+            rec.confidence * 100.0
+        );
         println!("     Reason: {}", rec.reason);
     }
 

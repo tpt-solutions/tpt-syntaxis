@@ -53,8 +53,7 @@ impl ApiKeyStore {
         }
 
         // Write to disk
-        fs::write(&self.key_path, key)
-            .map_err(|e| format!("Failed to write key file: {}", e))?;
+        fs::write(&self.key_path, key).map_err(|e| format!("Failed to write key file: {}", e))?;
 
         // Set restrictive permissions (Unix only, best-effort on Windows)
         #[cfg(unix)]

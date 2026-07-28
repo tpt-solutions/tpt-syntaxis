@@ -243,7 +243,10 @@ pub async fn theorems_fragment(State(state): State<AppState>) -> impl IntoRespon
 pub async fn progress_fragment(State(state): State<AppState>) -> impl IntoResponse {
     let (store, api_key, _, _) = &*state;
     let progress = store.get_progress();
-    Html(templates::progress_fragment(&progress, api_key.is_configured()))
+    Html(templates::progress_fragment(
+        &progress,
+        api_key.is_configured(),
+    ))
 }
 
 pub async fn minimized_proof(
@@ -256,7 +259,9 @@ pub async fn minimized_proof(
         theorem.statement, theorem.proof
     ));
     let minimizer = tpt_syntaxis_minimize::Minimizer::new();
-    let result = minimizer.minimize(&proof).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let result = minimizer
+        .minimize(&proof)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(Html(format!(
         r#"<div style="font-size:0.85rem;color:#94a3b8;margin-bottom:0.5rem">{}→{} steps ({:.0}% compressed)</div><pre style="margin:0;white-space:pre-wrap">{}</pre>"#,
@@ -427,11 +432,7 @@ struct Json<T: Serialize>(T);
 impl<T: Serialize> IntoResponse for Json<T> {
     fn into_response(self) -> axum::response::Response {
         let body = serde_json::to_string(&self.0).unwrap_or_default();
-        (
-            [("content-type", "application/json")],
-            body,
-        )
-            .into_response()
+        ([("content-type", "application/json")], body).into_response()
     }
 }
 
@@ -454,9 +455,9 @@ pub async fn update_api_key(
     Form(form): Form<ApiKeyForm>,
 ) -> Result<Redirect, (StatusCode, String)> {
     let (_, api_key, _, _) = &*state;
-    api_key.set_key(&form.api_key).map_err(|e| {
-        (StatusCode::BAD_REQUEST, e)
-    })?;
+    api_key
+        .set_key(&form.api_key)
+        .map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     Ok(Redirect::to("/settings"))
 }
 
@@ -496,7 +497,10 @@ pub fn compute_stats(theorems: &[Theorem]) -> DashboardStats {
         accepted: theorems.iter().filter(|t| t.status == "accepted").count(),
         rejected: theorems.iter().filter(|t| t.status == "rejected").count(),
         flagged: theorems.iter().filter(|t| t.status == "flagged").count(),
-        trivial: theorems.iter().filter(|t| t.significance == "Trivial").count(),
+        trivial: theorems
+            .iter()
+            .filter(|t| t.significance == "Trivial")
+            .count(),
         novel: theorems
             .iter()
             .filter(|t| t.significance.contains("Novel"))

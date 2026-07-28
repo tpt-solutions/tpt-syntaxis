@@ -1,4 +1,4 @@
-use tpt_syntaxis_extract::{MathlibIndex, IndexEntry};
+use tpt_syntaxis_extract::{IndexEntry, MathlibIndex};
 
 #[test]
 fn test_mathlib_index_search() {

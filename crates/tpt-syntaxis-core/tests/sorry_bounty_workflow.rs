@@ -1,3 +1,4 @@
+use tpt_syntaxis_bridge::LeanTacticState;
 /// End-to-end integration test for the Sorry Bounty workflow.
 ///
 /// Simulates the full pipeline:
@@ -7,11 +8,9 @@
 /// 4. Symbolic backend executes strategy
 /// 5. Audit verifies axioms and significance
 /// 6. Publish formats for Mathlib PR
-
 use tpt_syntaxis_core::backend::{DiscoveryBackend, SymbolicBackend};
 use tpt_syntaxis_core::compass::ProofShape;
 use tpt_syntaxis_core::search::BeamSearch;
-use tpt_syntaxis_bridge::LeanTacticState;
 
 #[tokio::test]
 async fn test_symbolic_backend_suggests_tactics() {
@@ -28,7 +27,9 @@ async fn test_symbolic_backend_suggests_tactics() {
 
     let suggestions = backend.suggest_tactics(&state, 5).await.unwrap();
     assert!(!suggestions.is_empty());
-    assert!(suggestions.iter().any(|s| s.contains("norm_num") || s.contains("simp")));
+    assert!(suggestions
+        .iter()
+        .any(|s| s.contains("norm_num") || s.contains("simp")));
 }
 
 #[tokio::test]
@@ -74,16 +75,23 @@ async fn test_lean_kernel_verifies_sorry_gone() {
 
     // Write a Lean file containing a sorry into a temp location.
     let tmp_dir = std::env::temp_dir().join("tpt_syntaxis_sorry_test");
-    tokio::fs::create_dir_all(&tmp_dir).await.expect("create tmp dir");
+    tokio::fs::create_dir_all(&tmp_dir)
+        .await
+        .expect("create tmp dir");
     let file_path = tmp_dir.join("sorry_test.lean");
     let uri = format!("file://{}", file_path.display());
 
     let sorry_content = "theorem simple_add (a b : Nat) : a + b = b + a := by\n  sorry\n";
-    tokio::fs::write(&file_path, sorry_content).await.expect("write lean file");
+    tokio::fs::write(&file_path, sorry_content)
+        .await
+        .expect("write lean file");
 
     let mut server = LeanServer::spawn(None).await.expect("spawn lean server");
     server.initialize().await.expect("lean initialize");
-    server.open_file(&file_path).await.expect("open file with sorry");
+    server
+        .open_file(&file_path)
+        .await
+        .expect("open file with sorry");
 
     // Wait for Lean to emit a diagnostic containing "sorry".
     let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
@@ -112,12 +120,18 @@ async fn test_lean_kernel_verifies_sorry_gone() {
             _ => {}
         }
     }
-    assert!(saw_sorry, "Lean should report a sorry diagnostic for the initial file");
+    assert!(
+        saw_sorry,
+        "Lean should report a sorry diagnostic for the initial file"
+    );
 
     // Replace sorry with a valid proof.
     let proof_content =
         "theorem simple_add (a b : Nat) : a + b = b + a := by\n  exact Nat.add_comm a b\n";
-    server.change_file(&uri, 2, proof_content).await.expect("update file with proof");
+    server
+        .change_file(&uri, 2, proof_content)
+        .await
+        .expect("update file with proof");
 
     // Wait until Lean re-checks and the sorry diagnostic is absent.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
@@ -146,7 +160,10 @@ async fn test_lean_kernel_verifies_sorry_gone() {
             _ => {}
         }
     }
-    assert!(sorry_gone, "sorry diagnostic should be absent after valid proof replaces it");
+    assert!(
+        sorry_gone,
+        "sorry diagnostic should be absent after valid proof replaces it"
+    );
 
     server.shutdown().await.expect("shutdown lean server");
     let _ = tokio::fs::remove_file(&file_path).await;

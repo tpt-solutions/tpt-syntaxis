@@ -52,7 +52,7 @@ impl DiscoveryWriter {
         Self {
             discoveries_path,
             progress_path: data_dir.join("progress.json"),
-            counter: Arc::new(Mutex::new(0)),
+            counter: Arc::new(Mutex::new(existing)),
         }
     }
 
@@ -146,12 +146,7 @@ impl DiscoveryWriter {
         self.update_progress(&progress);
     }
 
-    pub fn update_search_progress(
-        &self,
-        result: &SearchResult,
-        mode: &str,
-        max_iterations: usize,
-    ) {
+    pub fn update_search_progress(&self, result: &SearchResult, mode: &str, max_iterations: usize) {
         let progress = ProgressRecord {
             running: true,
             iterations: result.iterations,

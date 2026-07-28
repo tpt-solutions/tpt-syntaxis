@@ -1,7 +1,7 @@
 /// Example: Minimize a verbose proof using the window-replacement algorithm.
 ///
 /// Usage: cargo run --example minimize_proof
-use tpt_syntaxis_minimize::{TacticProof, Minimizer};
+use tpt_syntaxis_minimize::{Minimizer, TacticProof};
 
 fn main() {
     let code = r#"theorem add_zero (a : Nat) : a + 0 = a := by

@@ -146,14 +146,12 @@ impl LeanServer {
             "rootUri": format!("file:///{}", std::env::current_dir().unwrap_or_default().display()),
         });
 
-        let result = self
-            .send_request("initialize", Some(params))
+        let result = self.send_request("initialize", Some(params)).await?;
+
+        let info: LeanServerInfo = serde_json::from_value(result).unwrap_or_default();
+
+        self.send_notification("initialized", Some(json!({})))
             .await?;
-
-        let info: LeanServerInfo =
-            serde_json::from_value(result).unwrap_or_default();
-
-        self.send_notification("initialized", Some(json!({}))).await?;
 
         Ok(info)
     }
@@ -202,10 +200,13 @@ impl LeanServer {
     }
 
     pub async fn rpc_call(&mut self, method: &str, params: Option<Value>) -> Result<Value> {
-        self.send_request("$/lean/rpc/rpcCall", Some(json!({
-            "method": method,
-            "params": params.unwrap_or(Value::Null)
-        })))
+        self.send_request(
+            "$/lean/rpc/rpcCall",
+            Some(json!({
+                "method": method,
+                "params": params.unwrap_or(Value::Null)
+            })),
+        )
         .await
     }
 

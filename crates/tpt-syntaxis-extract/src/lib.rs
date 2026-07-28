@@ -1,11 +1,11 @@
-pub mod sorry_scanner;
+pub mod jsonl;
 pub mod mathlib_index;
 pub mod proof_trajectories;
-pub mod jsonl;
+pub mod sorry_scanner;
 pub mod tree_sitter_lean;
 pub mod vector_index;
 
-pub use sorry_scanner::{SorryEntry, scan_sorries};
-pub use mathlib_index::{MathlibIndex, IndexEntry};
-pub use tree_sitter_lean::{LeanParser, LeanAst, LeanAstNode};
+pub use mathlib_index::{build_index_from_dir, IndexEntry, MathlibIndex};
+pub use sorry_scanner::{scan_sorries, SorryEntry};
+pub use tree_sitter_lean::{LeanAst, LeanAstNode, LeanParser};
 pub use vector_index::VectorIndex;

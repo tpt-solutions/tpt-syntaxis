@@ -1,4 +1,4 @@
-use tpt_syntaxis_minimize::{TacticProof, Minimizer};
+use tpt_syntaxis_minimize::{Minimizer, TacticProof};
 
 #[test]
 fn test_parse_and_minimize_proof() {

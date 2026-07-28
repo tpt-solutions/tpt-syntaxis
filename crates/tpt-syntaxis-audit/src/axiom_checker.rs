@@ -37,24 +37,18 @@ impl AxiomChecker {
             .cloned()
             .collect();
 
-        let is_constructive = dangerous.is_empty()
-            && !axioms.iter().any(|a| a.contains("Classical"));
+        let is_constructive =
+            dangerous.is_empty() && !axioms.iter().any(|a| a.contains("Classical"));
 
         let mut warnings = Vec::new();
         for axiom in &dangerous {
             warnings.push(match axiom.as_str() {
-                "Classical.choice" => {
-                    "Non-constructive axiom used (Axiom of Choice)".to_string()
-                }
-                "propext" => {
-                    "Propositional extensionality used — may not hold in HoTT".to_string()
-                }
+                "Classical.choice" => "Non-constructive axiom used (Axiom of Choice)".to_string(),
+                "propext" => "Propositional extensionality used — may not hold in HoTT".to_string(),
                 "Quot.sound" => {
                     "Quotient soundness used — may have computational implications".to_string()
                 }
-                "sorry" => {
-                    "Proof contains sorry — NOT VERIFIED by Lean kernel".to_string()
-                }
+                "sorry" => "Proof contains sorry — NOT VERIFIED by Lean kernel".to_string(),
                 _ => format!("Unknown dangerous axiom: {}", axiom),
             });
         }
@@ -88,10 +82,7 @@ mod tests {
     #[test]
     fn test_unsafe_proof() {
         let checker = AxiomChecker::new();
-        let report = checker.check(&[
-            "Classical.choice".to_string(),
-            "sorry".to_string(),
-        ]);
+        let report = checker.check(&["Classical.choice".to_string(), "sorry".to_string()]);
         assert!(!report.is_constructive);
         assert_eq!(report.dangerous_axioms.len(), 2);
         assert_eq!(report.warnings.len(), 2);

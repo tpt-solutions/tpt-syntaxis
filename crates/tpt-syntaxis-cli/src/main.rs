@@ -3,7 +3,10 @@ use clap::{Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 
 #[derive(Parser)]
-#[command(name = "tpt", about = "TPT Syntaxis — AI-Optional Mathematical Discovery Engine")]
+#[command(
+    name = "tpt",
+    about = "TPT Syntaxis — AI-Optional Mathematical Discovery Engine"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -34,6 +37,21 @@ enum Commands {
         /// Max results
         #[arg(short, long, default_value = "10")]
         top_k: usize,
+
+        /// Path to a JSON-serialized MathlibIndex (a `tpt_syntaxis_extract::MathlibIndex`)
+        #[arg(short, long)]
+        file: String,
+    },
+
+    /// Scan a directory of .lean files and write a MathlibIndex JSON file for `search --file`
+    BuildIndex {
+        /// Directory to scan recursively for .lean files
+        #[arg(short, long)]
+        dir: String,
+
+        /// Where to write the resulting index JSON
+        #[arg(short, long, default_value = "mathlib_index.json")]
+        output: String,
     },
 
     /// Minimize a proof
@@ -83,9 +101,9 @@ async fn main() -> Result<()> {
             println!("Solving: {}", goal);
             println!("Mode: {}", mode);
 
+            use tpt_syntaxis_bridge::LeanTacticState;
             use tpt_syntaxis_core::backend::backend_from_mode;
             use tpt_syntaxis_core::config::BackendMode;
-            use tpt_syntaxis_bridge::LeanTacticState;
 
             let backend_mode = match mode.as_str() {
                 "ai" => BackendMode::Ai,
@@ -111,9 +129,47 @@ async fn main() -> Result<()> {
             }
         }
 
-        Commands::Search { query, mode, top_k } => {
+        Commands::Search {
+            query,
+            mode,
+            top_k,
+            file,
+        } => {
             println!("Search: '{}' (mode: {}, top_k: {})", query, mode, top_k);
-            println!("(No index loaded — use --file to specify a Mathlib index)");
+
+            let content = std::fs::read_to_string(&file)?;
+            let mut index: tpt_syntaxis_extract::MathlibIndex = serde_json::from_str(&content)?;
+
+            match mode.as_str() {
+                "name" => {
+                    let results = index.search_by_name(&query);
+                    print_entries(results.into_iter().take(top_k));
+                }
+                "semantic" => {
+                    index.build_vector_index();
+                    let results = index.search_semantic(&query, top_k);
+                    print_scored_entries(&index, results);
+                }
+                _ => {
+                    index.build_vector_index();
+                    let results = index.hybrid_search(&query, top_k);
+                    print_scored_entries(&index, results);
+                }
+            }
+        }
+
+        Commands::BuildIndex { dir, output } => {
+            println!("Scanning: {}", dir);
+            let index = tpt_syntaxis_extract::build_index_from_dir(&dir);
+            println!(
+                "Indexed {} entries across {} namespaces",
+                index.entries.len(),
+                index.total_namespaces
+            );
+
+            let json = serde_json::to_string_pretty(&index)?;
+            std::fs::write(&output, json)?;
+            println!("Wrote index to: {}", output);
         }
 
         Commands::Minimize { file } => {
@@ -200,4 +256,28 @@ async fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+fn print_entries<'a>(entries: impl Iterator<Item = &'a tpt_syntaxis_extract::IndexEntry>) {
+    let mut found = false;
+    for entry in entries {
+        found = true;
+        println!("  {} — {}", entry.name, entry.statement);
+        println!("    {}:{}", entry.file, entry.line);
+    }
+    if !found {
+        println!("(no results)");
+    }
+}
+
+fn print_scored_entries(index: &tpt_syntaxis_extract::MathlibIndex, results: Vec<(usize, f64)>) {
+    if results.is_empty() {
+        println!("(no results)");
+        return;
+    }
+    for (idx, score) in results {
+        let entry = &index.entries[idx];
+        println!("  [{:.3}] {} — {}", score, entry.name, entry.statement);
+        println!("        {}:{}", entry.file, entry.line);
+    }
 }

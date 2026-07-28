@@ -1,10 +1,10 @@
-mod rpc;
 mod process;
+mod rpc;
 mod state;
 
-pub use rpc::{JsonRpcMessage, JsonRpcRequest, JsonRpcResponse, JsonRpcNotification};
 pub use process::LeanServer;
-pub use state::{LeanTacticState, LeanGoal, LeanLocalContext, LeanMessage, LeanServerInfo};
+pub use rpc::{JsonRpcMessage, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse};
+pub use state::{LeanGoal, LeanLocalContext, LeanMessage, LeanServerInfo, LeanTacticState};
 
 use thiserror::Error;
 

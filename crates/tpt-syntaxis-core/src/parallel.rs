@@ -1,6 +1,6 @@
 use anyhow::Result;
-use tokio::sync::Semaphore;
 use std::sync::Arc;
+use tokio::sync::Semaphore;
 use tracing::{info, warn};
 
 use crate::backend::DiscoveryBackend;

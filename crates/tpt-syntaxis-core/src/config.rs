@@ -77,8 +77,7 @@ impl Config {
     pub fn expand_env(mut self) -> Self {
         if self.ai.openrouter.api_key.starts_with("${") {
             let key = &self.ai.openrouter.api_key[2..self.ai.openrouter.api_key.len() - 1];
-            self.ai.openrouter.api_key =
-                std::env::var(key).unwrap_or_default();
+            self.ai.openrouter.api_key = std::env::var(key).unwrap_or_default();
         }
         self
     }

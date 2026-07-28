@@ -1,6 +1,6 @@
 use anyhow::Result;
-use tracing_subscriber::EnvFilter;
 use tpt_syntaxis_core::{Config, Orchestrator};
+use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> Result<()> {

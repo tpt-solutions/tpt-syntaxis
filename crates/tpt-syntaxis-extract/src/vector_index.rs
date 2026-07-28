@@ -194,7 +194,10 @@ mod tests {
             (0, "theorem Nat.add_comm (a b : Nat) : a + b = b + a"),
             (1, "theorem Nat.mul_comm (a b : Nat) : a * b = b * a"),
             (2, "theorem List.length_nil : List.length [] = 0"),
-            (3, "theorem Fin.val_mk (n : Nat) : (Fin.mk val proof).val = val"),
+            (
+                3,
+                "theorem Fin.val_mk (n : Nat) : (Fin.mk val proof).val = val",
+            ),
         ];
 
         let index = VectorIndex::build(&docs);

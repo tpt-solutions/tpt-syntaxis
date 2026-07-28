@@ -11,18 +11,37 @@ impl GoalPattern {
     pub fn analyze(goal: &str) -> Self {
         let lower = goal.to_lowercase();
         Self {
-            has_arithmetic: lower.contains('+') || lower.contains('*') || lower.contains('-')
-                || lower.contains('/') || lower.contains('%'),
-            has_ordering: lower.contains('≤') || lower.contains('≥') || lower.contains('<')
-                || lower.contains('>') || lower.contains("<=") || lower.contains(">="),
+            has_arithmetic: lower.contains('+')
+                || lower.contains('*')
+                || lower.contains('-')
+                || lower.contains('/')
+                || lower.contains('%'),
+            has_ordering: lower.contains('≤')
+                || lower.contains('≥')
+                || lower.contains('<')
+                || lower.contains('>')
+                || lower.contains("<=")
+                || lower.contains(">="),
             has_equality: lower.contains('=') && !lower.contains('≠'),
-            has_algebraic_structure: lower.contains("group") || lower.contains("ring")
-                || lower.contains("field") || lower.contains("monoid") || lower.contains("semiring"),
-            has_list_operations: lower.contains("list") || lower.contains("array")
-                || lower.contains("vec") || lower.contains("map") || lower.contains("filter"),
-            has_logic: lower.contains("and") || lower.contains("or") || lower.contains("not")
-                || lower.contains("implies") || lower.contains("iff") || lower.contains('∃')
-                || lower.contains('∀') || lower.contains('→') || lower.contains("not"),
+            has_algebraic_structure: lower.contains("group")
+                || lower.contains("ring")
+                || lower.contains("field")
+                || lower.contains("monoid")
+                || lower.contains("semiring"),
+            has_list_operations: lower.contains("list")
+                || lower.contains("array")
+                || lower.contains("vec")
+                || lower.contains("map")
+                || lower.contains("filter"),
+            has_logic: lower.contains("and")
+                || lower.contains("or")
+                || lower.contains("not")
+                || lower.contains("implies")
+                || lower.contains("iff")
+                || lower.contains('∃')
+                || lower.contains('∀')
+                || lower.contains('→')
+                || lower.contains("not"),
         }
     }
 
@@ -66,12 +85,24 @@ impl GoalPattern {
 
     pub fn description(&self) -> String {
         let mut parts = Vec::new();
-        if self.has_arithmetic { parts.push("arithmetic"); }
-        if self.has_ordering { parts.push("ordering"); }
-        if self.has_equality { parts.push("equality"); }
-        if self.has_algebraic_structure { parts.push("algebraic"); }
-        if self.has_list_operations { parts.push("list"); }
-        if self.has_logic { parts.push("logic"); }
+        if self.has_arithmetic {
+            parts.push("arithmetic");
+        }
+        if self.has_ordering {
+            parts.push("ordering");
+        }
+        if self.has_equality {
+            parts.push("equality");
+        }
+        if self.has_algebraic_structure {
+            parts.push("algebraic");
+        }
+        if self.has_list_operations {
+            parts.push("list");
+        }
+        if self.has_logic {
+            parts.push("logic");
+        }
 
         if parts.is_empty() {
             "general".to_string()

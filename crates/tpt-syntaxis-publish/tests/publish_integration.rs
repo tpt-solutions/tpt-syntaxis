@@ -1,4 +1,6 @@
-use tpt_syntaxis_publish::{MathlibPrCreator, ArxivFormatter, SorryBountyBoard, BountyEntry, BountyStatus};
+use tpt_syntaxis_publish::{
+    ArxivFormatter, BountyEntry, BountyStatus, MathlibPrCreator, SorryBountyBoard,
+};
 
 #[test]
 fn test_pr_body_format() {

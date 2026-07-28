@@ -1,8 +1,8 @@
+use tpt_syntaxis_bridge::LeanTacticState;
 /// Example: Solve a simple arithmetic theorem using the symbolic backend.
 ///
 /// Usage: cargo run --example solve_simple
 use tpt_syntaxis_core::backend::{DiscoveryBackend, SymbolicBackend};
-use tpt_syntaxis_bridge::LeanTacticState;
 
 #[tokio::main]
 async fn main() {

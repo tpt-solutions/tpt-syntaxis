@@ -1,6 +1,6 @@
-use std::collections::HashMap;
-use serde::{Deserialize, Serialize};
 use super::profiler::ProofProfile;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TacticStats {
@@ -31,10 +31,11 @@ impl ProofStatsReport {
         for profile in &profiles {
             for step in &profile.steps {
                 let goals_reduced = step.goals_before as i64 - step.goals_after as i64;
-                tactic_data
-                    .entry(step.tactic.clone())
-                    .or_default()
-                    .push((step.execution_time_ms, step.success, goals_reduced));
+                tactic_data.entry(step.tactic.clone()).or_default().push((
+                    step.execution_time_ms,
+                    step.success,
+                    goals_reduced,
+                ));
             }
         }
 

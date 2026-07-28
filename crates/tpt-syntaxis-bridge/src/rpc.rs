@@ -59,9 +59,7 @@ impl JsonRpcMessage {
         let value: Value = serde_json::from_str(line).ok()?;
         if value.get("id").is_some() {
             if value.get("method").is_some() {
-                Some(JsonRpcMessage::Request(
-                    serde_json::from_value(value).ok()?,
-                ))
+                Some(JsonRpcMessage::Request(serde_json::from_value(value).ok()?))
             } else {
                 Some(JsonRpcMessage::Response(
                     serde_json::from_value(value).ok()?,

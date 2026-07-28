@@ -80,10 +80,26 @@ impl SorryBountyBoard {
     }
 
     pub fn stats(&self) -> BountyStats {
-        let open = self.entries.iter().filter(|e| e.status == BountyStatus::Open).count();
-        let resolved = self.entries.iter().filter(|e| e.status == BountyStatus::Resolved).count();
-        let in_progress = self.entries.iter().filter(|e| e.status == BountyStatus::InProgress).count();
-        let failed = self.entries.iter().filter(|e| e.status == BountyStatus::Failed).count();
+        let open = self
+            .entries
+            .iter()
+            .filter(|e| e.status == BountyStatus::Open)
+            .count();
+        let resolved = self
+            .entries
+            .iter()
+            .filter(|e| e.status == BountyStatus::Resolved)
+            .count();
+        let in_progress = self
+            .entries
+            .iter()
+            .filter(|e| e.status == BountyStatus::InProgress)
+            .count();
+        let failed = self
+            .entries
+            .iter()
+            .filter(|e| e.status == BountyStatus::Failed)
+            .count();
 
         BountyStats {
             total: self.entries.len(),

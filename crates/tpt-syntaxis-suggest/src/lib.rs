@@ -1,4 +1,4 @@
-pub mod recommender;
 pub mod patterns;
+pub mod recommender;
 
-pub use recommender::{Recommender, Recommendation, RecommendationContext};
+pub use recommender::{Recommendation, RecommendationContext, Recommender};

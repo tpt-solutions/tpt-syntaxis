@@ -100,7 +100,11 @@ pub fn index_page(
     let theorems_html: String = if theorems.is_empty() {
         r#"<div style="color:#94a3b8;padding:2rem;text-align:center">No discoveries yet. Start the search engine to begin.</div>"#.to_string()
     } else {
-        theorems.iter().map(theorem_card).collect::<Vec<_>>().join("\n")
+        theorems
+            .iter()
+            .map(theorem_card)
+            .collect::<Vec<_>>()
+            .join("\n")
     };
 
     format!(
@@ -221,7 +225,10 @@ pub fn index_page(
 fn quick_pick_buttons() -> String {
     let mut buttons = String::new();
     for (category, goals) in GOAL_CATEGORIES {
-        buttons.push_str(&format!(r#"<div class="category-header">{}</div>"#, category));
+        buttons.push_str(&format!(
+            r#"<div class="category-header">{}</div>"#,
+            category
+        ));
         for &(goal, desc, _difficulty) in goals.iter() {
             buttons.push_str(&format!(
                 r#"<span class="quick-pick" onclick="document.querySelector('input[name=goal]').value='{}'; document.querySelector('input[name=goal]').focus();" title="{}">{}</span>"#,
@@ -287,9 +294,15 @@ pub fn theorem_detail_page(t: &Theorem) -> String {
     };
 
     let status_badge = match t.status.as_str() {
-        "accepted" => r#"<span style="color:#4ade80;font-size:0.9rem;margin-left:0.75rem">✓ Accepted</span>"#,
-        "rejected" => r#"<span style="color:#f87171;font-size:0.9rem;margin-left:0.75rem">✗ Rejected</span>"#,
-        "flagged" => r#"<span style="color:#d97706;font-size:0.9rem;margin-left:0.75rem">⚑ Flagged</span>"#,
+        "accepted" => {
+            r#"<span style="color:#4ade80;font-size:0.9rem;margin-left:0.75rem">✓ Accepted</span>"#
+        }
+        "rejected" => {
+            r#"<span style="color:#f87171;font-size:0.9rem;margin-left:0.75rem">✗ Rejected</span>"#
+        }
+        "flagged" => {
+            r#"<span style="color:#d97706;font-size:0.9rem;margin-left:0.75rem">⚑ Flagged</span>"#
+        }
         _ => "",
     };
 
@@ -416,7 +429,11 @@ pub fn theorems_fragment(theorems: &[Theorem]) -> String {
     if theorems.is_empty() {
         r#"<div style="color:#94a3b8;padding:2rem;text-align:center">No discoveries yet. Start the search engine to begin.</div>"#.to_string()
     } else {
-        theorems.iter().map(theorem_card).collect::<Vec<_>>().join("\n")
+        theorems
+            .iter()
+            .map(theorem_card)
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 }
 
@@ -471,20 +488,39 @@ pub fn render_search_panel(
             progress.discoveries,
         )
     } else if progress.iterations > 0 {
-        let result_color = if progress.discoveries > 0 { "#4ade80" } else { "#94a3b8" };
+        let result_color = if progress.discoveries > 0 {
+            "#4ade80"
+        } else {
+            "#94a3b8"
+        };
         let result_text = if progress.discoveries > 0 {
             format!("{} discoveries found", progress.discoveries)
         } else {
             "No discoveries this run".to_string()
         };
-        let sym_selected = if progress.mode == "symbolic" { "selected" } else { "" };
-        let hyb_selected = if progress.mode == "hybrid" || progress.mode.is_empty() { "selected" } else { "" };
-        let ai_selected = if progress.mode == "ai" { "selected" } else { "" };
+        let sym_selected = if progress.mode == "symbolic" {
+            "selected"
+        } else {
+            ""
+        };
+        let hyb_selected = if progress.mode == "hybrid" || progress.mode.is_empty() {
+            "selected"
+        } else {
+            ""
+        };
+        let ai_selected = if progress.mode == "ai" {
+            "selected"
+        } else {
+            ""
+        };
 
         let mut datalist_options = String::new();
         for (_, goals) in GOAL_CATEGORIES {
             for &(goal, desc, _difficulty) in goals.iter() {
-                datalist_options.push_str(&format!(r#"<option value="{}" data-label="{}">{}</option>"#, goal, desc, goal));
+                datalist_options.push_str(&format!(
+                    r#"<option value="{}" data-label="{}">{}</option>"#,
+                    goal, desc, goal
+                ));
             }
         }
 
@@ -543,8 +579,16 @@ pub fn render_search_panel(
         )
     } else {
         let last_mode = progress.mode.as_str();
-        let sym_selected = if last_mode == "symbolic" { "selected" } else { "" };
-        let hyb_selected = if last_mode == "hybrid" || last_mode.is_empty() { "selected" } else { "" };
+        let sym_selected = if last_mode == "symbolic" {
+            "selected"
+        } else {
+            ""
+        };
+        let hyb_selected = if last_mode == "hybrid" || last_mode.is_empty() {
+            "selected"
+        } else {
+            ""
+        };
         let ai_selected = if last_mode == "ai" { "selected" } else { "" };
 
         let ai_warning = if !key_configured {
@@ -556,7 +600,10 @@ pub fn render_search_panel(
         let mut datalist_options = String::new();
         for (_, goals) in GOAL_CATEGORIES {
             for &(goal, desc, _difficulty) in goals.iter() {
-                datalist_options.push_str(&format!(r#"<option value="{}" data-label="{}">{}</option>"#, goal, desc, goal));
+                datalist_options.push_str(&format!(
+                    r#"<option value="{}" data-label="{}">{}</option>"#,
+                    goal, desc, goal
+                ));
             }
         }
 
@@ -642,8 +689,7 @@ a{{color:#38bdf8;text-decoration:none}}
 </div>
 
 </div></body></html>"#,
-        status,
-        key_masked
+        status, key_masked
     )
 }
 
@@ -669,7 +715,10 @@ a{{color:#38bdf8;text-decoration:none}}
 <div class="row"><span>Coverage</span><span>{:.1}%</span></div>
 </div>
 </div></body></html>"#,
-        report.total_theorems, report.proven_theorems, report.sorry_count, report.overall_coverage_pct
+        report.total_theorems,
+        report.proven_theorems,
+        report.sorry_count,
+        report.overall_coverage_pct
     )
 }
 
@@ -783,10 +832,22 @@ nav a:hover{{color:#38bdf8;text-decoration:none}}
 </div>
 </body></html>"#,
         GOAL_CATEGORIES.iter().map(|(_, g)| g.len()).sum::<usize>(),
-        GOAL_CATEGORIES.iter().map(|(_, g)| g.iter().filter(|(_,_,d)| *d == "easy").count()).sum::<usize>(),
-        GOAL_CATEGORIES.iter().map(|(_, g)| g.iter().filter(|(_,_,d)| *d == "medium").count()).sum::<usize>(),
-        GOAL_CATEGORIES.iter().map(|(_, g)| g.iter().filter(|(_,_,d)| *d == "hard").count()).sum::<usize>(),
-        GOAL_CATEGORIES.iter().map(|(_, g)| g.iter().filter(|(_,_,d)| *d == "open").count()).sum::<usize>(),
+        GOAL_CATEGORIES
+            .iter()
+            .map(|(_, g)| g.iter().filter(|(_, _, d)| *d == "easy").count())
+            .sum::<usize>(),
+        GOAL_CATEGORIES
+            .iter()
+            .map(|(_, g)| g.iter().filter(|(_, _, d)| *d == "medium").count())
+            .sum::<usize>(),
+        GOAL_CATEGORIES
+            .iter()
+            .map(|(_, g)| g.iter().filter(|(_, _, d)| *d == "hard").count())
+            .sum::<usize>(),
+        GOAL_CATEGORIES
+            .iter()
+            .map(|(_, g)| g.iter().filter(|(_, _, d)| *d == "open").count())
+            .sum::<usize>(),
         categories_html
     )
 }
@@ -794,12 +855,23 @@ nav a:hover{{color:#38bdf8;text-decoration:none}}
 /// Sorry Hunt page - displays all sorries found in the Lean codebase
 pub fn sorry_hunt_page(sorries: &[tpt_syntaxis_extract::sorry_scanner::SorryEntry]) -> String {
     let mut rows_html = String::new();
-    
+
     for (idx, sorry) in sorries.iter().enumerate() {
-        let file_name = sorry.file_path.split('/').next_back().unwrap_or(&sorry.file_path);
+        let file_name = sorry
+            .file_path
+            .split('/')
+            .next_back()
+            .unwrap_or(&sorry.file_path);
         let theorem_name = sorry.theorem_name.as_deref().unwrap_or("unknown");
-        let statement_preview = sorry.theorem_statement.lines().next().unwrap_or("").chars().take(80).collect::<String>();
-        
+        let statement_preview = sorry
+            .theorem_statement
+            .lines()
+            .next()
+            .unwrap_or("")
+            .chars()
+            .take(80)
+            .collect::<String>();
+
         rows_html.push_str(&format!(
             r#"<tr onclick="selectSorry('{}')" style="cursor:pointer">
     <td style="padding:0.5rem;border-bottom:1px solid #334155;font-family:monospace;font-size:0.8rem">{}</td>
@@ -814,9 +886,9 @@ pub fn sorry_hunt_page(sorries: &[tpt_syntaxis_extract::sorry_scanner::SorryEntr
             statement_preview
         ));
     }
-    
+
     let total = sorries.len();
-    
+
     format!(
         r#"<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><title>Sorry Hunt — TPT Syntaxis</title>
@@ -933,7 +1005,11 @@ function clearSelection() {{
 </script>
 </body></html>"#,
         total,
-        sorries.iter().map(|s| s.file_path.as_str()).collect::<std::collections::HashSet<_>>().len(),
+        sorries
+            .iter()
+            .map(|s| s.file_path.as_str())
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
         sorries.iter().filter(|s| s.theorem_name.is_some()).count(),
         if total == 0 {
             r#"<div class="empty-state"><h2 style="color:#38bdf8;margin-bottom:1rem">No sorries found!</h2><p>Your codebase is fully proven. 🎉</p></div>"#.to_string()
@@ -988,7 +1064,13 @@ a{{color:#38bdf8;text-decoration:none}}
 <div class="s"><div class="n" style="color:#f87171">{}</div><div class="l">Open Problems</div></div>
 </div>
 </div></body></html>"#,
-        stats.total, stats.pending, stats.accepted, stats.rejected,
-        stats.flagged, stats.trivial, stats.novel, stats.open_problem
+        stats.total,
+        stats.pending,
+        stats.accepted,
+        stats.rejected,
+        stats.flagged,
+        stats.trivial,
+        stats.novel,
+        stats.open_problem
     )
 }

@@ -1,14 +1,17 @@
 mod data_store;
 mod handlers;
-mod security;
 mod search_controller;
+mod security;
 mod templates;
 
 use anyhow::Result;
-use axum::{routing::{get, post}, Router};
+use axum::{
+    routing::{get, post},
+    Router,
+};
 use std::sync::Arc;
-use tracing_subscriber::EnvFilter;
 use tpt_syntaxis_core::Config;
+use tracing_subscriber::EnvFilter;
 
 use crate::data_store::DataStore;
 use crate::handlers::AppState;

@@ -1,8 +1,8 @@
+use tpt_syntaxis_coverage::CoverageAnalyzer;
 /// Example: Generate a coverage report.
 ///
 /// Usage: cargo run --example coverage_report
-use tpt_syntaxis_extract::{MathlibIndex, IndexEntry, SorryEntry};
-use tpt_syntaxis_coverage::CoverageAnalyzer;
+use tpt_syntaxis_extract::{IndexEntry, MathlibIndex, SorryEntry};
 
 fn main() {
     let mut index = MathlibIndex::new();
@@ -48,7 +48,10 @@ fn main() {
 
     println!("\n=== By Namespace ===\n");
     for ns in &report.namespace_coverage {
-        println!("  {}: {:.1}% ({}/{})", ns.namespace, ns.coverage_pct, ns.proven, ns.total);
+        println!(
+            "  {}: {:.1}% ({}/{})",
+            ns.namespace, ns.coverage_pct, ns.proven, ns.total
+        );
     }
 
     println!("\n=== Sorry Hotspots ===\n");

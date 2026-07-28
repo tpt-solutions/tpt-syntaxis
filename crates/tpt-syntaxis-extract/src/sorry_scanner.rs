@@ -19,9 +19,7 @@ pub fn scan_sorries(root: impl AsRef<Path>) -> Result<Vec<SorryEntry>> {
     for entry in WalkDir::new(root)
         .into_iter()
         .filter_map(|e| e.ok())
-        .filter(|e| {
-            e.path().extension().is_some_and(|ext| ext == "lean")
-        })
+        .filter(|e| e.path().extension().is_some_and(|ext| ext == "lean"))
     {
         let path = entry.path();
         let content = std::fs::read_to_string(path)?;
@@ -113,14 +111,7 @@ theorem mul_one (a : Nat) : a * 1 = a := by
 
     #[test]
     fn test_find_enclosing_theorem() {
-        let lines = vec![
-            "theorem foo : 1 = 1 := by",
-            "  have h := 2",
-            "  sorry",
-        ];
-        assert_eq!(
-            find_enclosing_theorem(&lines, 2).as_deref(),
-            Some("foo")
-        );
+        let lines = vec!["theorem foo : 1 = 1 := by", "  have h := 2", "  sorry"];
+        assert_eq!(find_enclosing_theorem(&lines, 2).as_deref(), Some("foo"));
     }
 }

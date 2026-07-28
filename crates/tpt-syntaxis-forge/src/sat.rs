@@ -54,8 +54,12 @@ impl SatSolver {
                     var: lit.var.clone(),
                     negated: !lit.negated,
                 };
-                if clause.iter().any(|l| l.var == complement.var && l.negated == complement.negated)
-                    && clause.iter().any(|l| l.var == lit.var && l.negated != lit.negated)
+                if clause
+                    .iter()
+                    .any(|l| l.var == complement.var && l.negated == complement.negated)
+                    && clause
+                        .iter()
+                        .any(|l| l.var == lit.var && l.negated != lit.negated)
                 {
                     continue;
                 }
@@ -70,9 +74,7 @@ impl SatSolver {
 pub struct SmtChecker;
 
 impl SmtChecker {
-    pub fn check_linear_arithmetic(
-        constraints: &[(String, String, String)],
-    ) -> bool {
+    pub fn check_linear_arithmetic(constraints: &[(String, String, String)]) -> bool {
         // Simplified: checks if constraints are consistent
         // Real implementation would use z3/cadical FFI
         !constraints.is_empty()

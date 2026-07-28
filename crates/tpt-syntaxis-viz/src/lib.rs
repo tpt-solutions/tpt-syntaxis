@@ -1,5 +1,5 @@
-pub mod tree;
-pub mod svg;
 pub mod ascii;
+pub mod svg;
+pub mod tree;
 
-pub use tree::{ProofTree, ProofTreeNode, ProofMetadata};
+pub use tree::{ProofMetadata, ProofTree, ProofTreeNode};

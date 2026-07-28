@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use crate::tactics::TacticTranslator;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Prover {
@@ -132,8 +132,16 @@ impl CrossProver {
         for line in code.lines() {
             let trimmed = line.trim();
             if trimmed.starts_with("Theorem ") || trimmed.starts_with("Lemma ") {
-                let keyword = if trimmed.starts_with("Theorem") { "theorem" } else { "lemma" };
-                let rest = trimmed.split_whitespace().skip(1).collect::<Vec<&str>>().join(" ");
+                let keyword = if trimmed.starts_with("Theorem") {
+                    "theorem"
+                } else {
+                    "lemma"
+                };
+                let rest = trimmed
+                    .split_whitespace()
+                    .skip(1)
+                    .collect::<Vec<&str>>()
+                    .join(" ");
                 translated.push_str(&format!("{} {}\n", keyword, rest));
             } else {
                 let lean_tactic = self.translator.coq_tactic_to_lean(trimmed);
@@ -210,7 +218,8 @@ mod tests {
     #[test]
     fn test_sorry_detected() {
         let crossprover = CrossProver::new();
-        let result = crossprover.translate("theorem x : True := sorry", &Prover::Lean4, &Prover::Coq);
+        let result =
+            crossprover.translate("theorem x : True := sorry", &Prover::Lean4, &Prover::Coq);
         assert!(result.warnings.iter().any(|w| w.contains("sorry")));
         assert!(result.confidence < 0.8);
     }

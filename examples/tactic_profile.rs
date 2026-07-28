@@ -1,8 +1,8 @@
+use tpt_syntaxis_minimize::TacticProof;
 /// Example: Profile tactic execution times.
 ///
 /// Usage: cargo run --example tactic_profile
 use tpt_syntaxis_profile::{Profiler, ProofStatsReport};
-use tpt_syntaxis_minimize::TacticProof;
 
 fn main() {
     // Profile a proof
@@ -47,6 +47,9 @@ fn main() {
     println!("\n=== Aggregate Stats ===\n");
     println!("  Total proofs: {}", report.total_proofs);
     println!("  Total time: {:.1}ms", report.total_time_ms);
-    println!("  Overall success rate: {:.0}%", report.overall_success_rate * 100.0);
+    println!(
+        "  Overall success rate: {:.0}%",
+        report.overall_success_rate * 100.0
+    );
     println!("  Unique tactics: {}", report.tactic_stats.len());
 }

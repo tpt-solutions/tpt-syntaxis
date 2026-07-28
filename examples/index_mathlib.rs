@@ -1,7 +1,7 @@
 /// Example: Build a Mathlib index and perform hybrid search.
 ///
 /// Usage: cargo run --example index_mathlib
-use tpt_syntaxis_extract::{MathlibIndex, IndexEntry};
+use tpt_syntaxis_extract::{IndexEntry, MathlibIndex};
 
 fn main() {
     let mut index = MathlibIndex::new();

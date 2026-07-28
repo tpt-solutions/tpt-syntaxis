@@ -1,6 +1,6 @@
+use crate::patterns::GoalPattern;
 use serde::{Deserialize, Serialize};
 use tpt_syntaxis_extract::MathlibIndex;
-use crate::patterns::GoalPattern;
 
 #[cfg(test)]
 use tpt_syntaxis_extract::IndexEntry;
@@ -62,7 +62,11 @@ impl<'a> Recommender<'a> {
         }
 
         // 3. Deduplicate and rank
-        recommendations.sort_by(|a, b| b.confidence.partial_cmp(&a.confidence).unwrap_or(std::cmp::Ordering::Equal));
+        recommendations.sort_by(|a, b| {
+            b.confidence
+                .partial_cmp(&a.confidence)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         recommendations.dedup_by(|a, b| a.tactic == b.tactic);
         recommendations.truncate(top_k);
 
@@ -90,7 +94,8 @@ impl<'a> Recommender<'a> {
         if lower.contains("+") || lower.contains("*") || lower.contains("=") {
             tactics.push("norm_num".to_string());
         }
-        if lower.contains("≤") || lower.contains("≥") || lower.contains("<") || lower.contains(">") {
+        if lower.contains("≤") || lower.contains("≥") || lower.contains("<") || lower.contains(">")
+        {
             tactics.push("omega".to_string());
             tactics.push("linarith".to_string());
         }

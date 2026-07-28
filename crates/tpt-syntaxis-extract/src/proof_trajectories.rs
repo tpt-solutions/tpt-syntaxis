@@ -20,7 +20,11 @@ pub struct TacticStep {
 
 /// Extract proof trajectories from Lean .trace files.
 pub fn extract_trajectories(trace_path: impl AsRef<Path>) -> Result<Vec<ProofTrajectory>> {
-    let path_str = trace_path.as_ref().to_str().unwrap_or("unknown").to_string();
+    let path_str = trace_path
+        .as_ref()
+        .to_str()
+        .unwrap_or("unknown")
+        .to_string();
     let content = std::fs::read_to_string(trace_path.as_ref())?;
     let trajectories = parse_trace_file(&content, &path_str);
     Ok(trajectories)

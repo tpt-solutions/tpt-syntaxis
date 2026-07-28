@@ -1,5 +1,5 @@
-use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use tpt_syntaxis_minimize::TacticProof;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,7 +23,11 @@ pub struct ProofProfile {
 impl ProofProfile {
     pub fn slowest_steps(&self, n: usize) -> Vec<&TacticStepProfile> {
         let mut steps: Vec<&TacticStepProfile> = self.steps.iter().collect();
-        steps.sort_by(|a, b| b.execution_time_ms.partial_cmp(&a.execution_time_ms).unwrap_or(std::cmp::Ordering::Equal));
+        steps.sort_by(|a, b| {
+            b.execution_time_ms
+                .partial_cmp(&a.execution_time_ms)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         steps.truncate(n);
         steps
     }
@@ -39,7 +43,8 @@ impl ProofProfile {
         if self.steps.is_empty() {
             return 0;
         }
-        self.steps[0].goals_before as i64 - self.steps.last().map(|s| s.goals_after).unwrap_or(0) as i64
+        self.steps[0].goals_before as i64
+            - self.steps.last().map(|s| s.goals_after).unwrap_or(0) as i64
     }
 
     pub fn to_json(&self) -> String {

@@ -81,7 +81,11 @@ TPT Syntaxis Contributors.
         )
     }
 
-    pub fn generate_latex_file(&self, paper: &ArxivPaper, path: impl AsRef<std::path::Path>) -> Result<()> {
+    pub fn generate_latex_file(
+        &self,
+        paper: &ArxivPaper,
+        path: impl AsRef<std::path::Path>,
+    ) -> Result<()> {
         let latex = self.format(paper);
         std::fs::write(path, latex)?;
         Ok(())
@@ -150,8 +154,16 @@ impl ArxivSubmitter {
 
     /// Build a ZIP archive containing `metadata.xml` (Atom/Dublin Core) and `paper.tex`.
     fn build_zip(paper: &ArxivPaper, latex: &str) -> Result<Vec<u8>> {
-        let escaped_title = paper.title.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-        let escaped_abstract = paper.abstract_text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let escaped_title = paper
+            .title
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        let escaped_abstract = paper
+            .abstract_text
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
         let metadata_xml = format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <entry xmlns="http://www.w3.org/2005/Atom"
@@ -192,7 +204,11 @@ impl ArxivSubmitter {
             .next()
             .unwrap_or("")
             .to_string();
-        if id.is_empty() { None } else { Some(id) }
+        if id.is_empty() {
+            None
+        } else {
+            Some(id)
+        }
     }
 
     /// Submit a paper to arXiv via the SWORD v2 API.
@@ -221,7 +237,10 @@ impl ArxivSubmitter {
             .basic_auth(&self.config.username, Some(&self.config.password))
             .header("Content-Type", "application/zip")
             .header("Packaging", "http://arxiv.org/schemas/atom")
-            .header("Content-Disposition", format!("attachment; filename=\"{filename}\""))
+            .header(
+                "Content-Disposition",
+                format!("attachment; filename=\"{filename}\""),
+            )
             .body(zip_bytes)
             .send()
             .await

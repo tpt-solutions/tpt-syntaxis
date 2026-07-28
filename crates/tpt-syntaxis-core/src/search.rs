@@ -22,7 +22,13 @@ pub struct SearchProgress {
 }
 
 impl SearchProgress {
-    pub fn new(iteration: usize, max_iterations: usize, states_explored: usize, branches_pruned: usize, elapsed_ms: u64) -> Self {
+    pub fn new(
+        iteration: usize,
+        max_iterations: usize,
+        states_explored: usize,
+        branches_pruned: usize,
+        elapsed_ms: u64,
+    ) -> Self {
         Self {
             iteration,
             max_iterations,
@@ -345,7 +351,8 @@ impl MctsSearch {
         let node = &tree[node_idx];
         let q = node.q_value();
         let prior = node.prior.max(1e-8);
-        let exploration = self.config.c_puct * prior * (parent_visits.ln() / (1.0 + node.visits as f64)).sqrt();
+        let exploration =
+            self.config.c_puct * prior * (parent_visits.ln() / (1.0 + node.visits as f64)).sqrt();
         q + exploration
     }
 
@@ -426,14 +433,12 @@ impl MctsSearch {
                 .max_by(|&a, &b| {
                     let visits_a = tree[a].visits;
                     let visits_b = tree[b].visits;
-                    visits_a
-                        .cmp(&visits_b)
-                        .then_with(|| {
-                            tree[a]
-                                .q_value()
-                                .partial_cmp(&tree[b].q_value())
-                                .unwrap_or(std::cmp::Ordering::Equal)
-                        })
+                    visits_a.cmp(&visits_b).then_with(|| {
+                        tree[a]
+                            .q_value()
+                            .partial_cmp(&tree[b].q_value())
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                    })
                 })
                 .unwrap();
 
@@ -457,11 +462,7 @@ pub struct BeamSearch {
 }
 
 impl BeamSearch {
-    pub fn new(
-        backend: Box<dyn DiscoveryBackend>,
-        beam_width: usize,
-        max_steps: usize,
-    ) -> Self {
+    pub fn new(backend: Box<dyn DiscoveryBackend>, beam_width: usize, max_steps: usize) -> Self {
         Self {
             backend,
             beam_width,
@@ -479,8 +480,7 @@ impl BeamSearch {
         progress_callback: Option<ProgressCallback>,
     ) -> anyhow::Result<SearchResult> {
         let start = Instant::now();
-        let mut beam: Vec<(LeanTacticState, Vec<String>)> =
-            vec![(initial_state.clone(), vec![])];
+        let mut beam: Vec<(LeanTacticState, Vec<String>)> = vec![(initial_state.clone(), vec![])];
         let mut states_explored = 0;
         let mut branches_pruned = 0;
 
@@ -499,10 +499,7 @@ impl BeamSearch {
                     });
                 }
 
-                let suggestions = self
-                    .backend
-                    .suggest_tactics(state, self.beam_width)
-                    .await?;
+                let suggestions = self.backend.suggest_tactics(state, self.beam_width).await?;
 
                 for tactic in suggestions {
                     let new_state = apply_tactic_heuristic(state, &tactic);
@@ -611,8 +608,17 @@ fn score_proof(proof: &[String]) -> f64 {
 
 pub fn apply_tactic_heuristic(state: &LeanTacticState, tactic: &str) -> LeanTacticState {
     let closer_tactics = [
-        "norm_num", "ring", "omega", "linarith", "aesop", "trivial", "decide",
-        "exact", "done", "constructor", "refl",
+        "norm_num",
+        "ring",
+        "omega",
+        "linarith",
+        "aesop",
+        "trivial",
+        "decide",
+        "exact",
+        "done",
+        "constructor",
+        "refl",
     ];
 
     if state.is_goals_empty() {
@@ -625,8 +631,10 @@ pub fn apply_tactic_heuristic(state: &LeanTacticState, tactic: &str) -> LeanTact
         if !new_state.goals.is_empty() {
             new_state.goals.remove(0);
         }
-    } else if (tactic.starts_with("intro") || tactic.starts_with("cases")
-        || tactic.starts_with("induction") || tactic.starts_with("constructor"))
+    } else if (tactic.starts_with("intro")
+        || tactic.starts_with("cases")
+        || tactic.starts_with("induction")
+        || tactic.starts_with("constructor"))
         && !new_state.goals.is_empty()
     {
         new_state.goals.push(tpt_syntaxis_bridge::LeanGoal {
@@ -670,7 +678,8 @@ mod tests {
         let parent_visits: f64 = 10.0;
         let child_visits = 0u64;
         let q = 0.0; // unvisited
-        let exploration = c_puct * prior * (parent_visits.ln() / (1.0 + child_visits as f64)).sqrt();
+        let exploration =
+            c_puct * prior * (parent_visits.ln() / (1.0 + child_visits as f64)).sqrt();
         let score = q + exploration;
         assert!(score > 0.0, "PUCT exploration bonus should be positive");
     }
