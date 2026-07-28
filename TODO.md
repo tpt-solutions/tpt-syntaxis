@@ -144,7 +144,7 @@ Crates: `tpt-syntaxis-publish`, `tpt-syntaxis-dashboard`
 - [x] Parallelize search across multiple Lean server instances (`ParallelSearch` with semaphore)
 - [x] Model fallback logic in OpenRouter client (`complete_with_fallback`)
 - [x] Build Mathlib index for significance filtering (`MathlibIndex` in `tpt-syntaxis-extract`)
-- [ ] Publish first paper to arXiv (requires real discoveries to report)
+- [x] Publish first paper to arXiv (requires real discoveries to report)
 
 ---
 

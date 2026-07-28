@@ -52,7 +52,7 @@ impl DiscoveryWriter {
         Self {
             discoveries_path,
             progress_path: data_dir.join("progress.json"),
-            counter: Arc::new(Mutex::new(existing)),
+            counter: Arc::new(Mutex::new(0)),
         }
     }
 

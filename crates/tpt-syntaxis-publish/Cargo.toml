@@ -24,3 +24,4 @@ tracing = { workspace = true }
 anyhow = { workspace = true }
 reqwest = { workspace = true }
 chrono = { workspace = true }
+zip = "2"
