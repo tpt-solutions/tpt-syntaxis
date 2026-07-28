@@ -166,6 +166,27 @@ impl DiscoveryWriter {
         self.update_progress(&progress);
     }
 
+    /// Search itself is heuristic and finishes in well under a second, but a
+    /// "successful" run still has to pass through `verify::verify_proof`,
+    /// which shells out to a real `lake env lean` process and can take tens
+    /// of seconds. Without this, the dashboard's progress bar just freezes
+    /// at whatever % the search left it at for that whole window, looking
+    /// hung even though kernel verification is genuinely in progress.
+    pub fn mark_verifying(&self, result: &SearchResult, mode: &str, max_iterations: usize) {
+        let progress = ProgressRecord {
+            running: true,
+            iterations: result.iterations,
+            max_iterations,
+            states_explored: result.states_explored,
+            branches_pruned: result.branches_pruned,
+            discoveries: self.count_discoveries(),
+            elapsed_ms: result.elapsed_ms,
+            mode: format!("{mode} (verifying with Lean kernel...)"),
+            started_at: None,
+        };
+        self.update_progress(&progress);
+    }
+
     pub fn mark_search_finished(&self, result: &SearchResult, mode: &str, max_iterations: usize) {
         let progress = ProgressRecord {
             running: false,

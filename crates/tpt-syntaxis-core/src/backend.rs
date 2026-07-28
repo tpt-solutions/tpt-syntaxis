@@ -103,6 +103,21 @@ impl SymbolicBackend {
 
     pub fn suggest_from_simp(&self, state: &LeanTacticState, n: usize) -> Vec<String> {
         let mut suggestions = Vec::new();
+
+        // A goal still headed by `∀`/`∃` is a Pi type, not yet the bare
+        // equality/inequality that `ring`/`omega`/`norm_num`/`linarith`
+        // expect — those tactics error on a Pi-typed goal rather than
+        // stripping the binder themselves. `intro` must be tried first, or
+        // every quantified goal in the curated library would be structurally
+        // unclosable regardless of which closing tactic follows it.
+        if state
+            .goals
+            .iter()
+            .any(|g| g.target.trim_start().starts_with('∀'))
+        {
+            suggestions.push("intro".to_string());
+        }
+
         for goal in &state.goals {
             let target = goal.target.to_lowercase();
             for lemma in &self.simp_lemmas {

@@ -73,6 +73,13 @@ impl Orchestrator {
     }
 
     pub async fn run(&self) -> Result<()> {
+        if self.config.search.initial_goal.trim().is_empty() {
+            anyhow::bail!(
+                "No goal set: search.initial_goal is empty. Pass a goal explicitly \
+                 (dashboard search form or config.toml) rather than running against a placeholder."
+            );
+        }
+
         let mode_name = format!("{:?}", self.config.discovery.backend).to_lowercase();
         info!("TPT Syntaxis starting in {} mode", mode_name);
 
@@ -108,6 +115,7 @@ impl Orchestrator {
         let result = search.search_with_progress(&initial, Some(progress_callback)).await?;
 
         if result.success && !result.proof.is_empty() {
+            self.writer.mark_verifying(&result, "symbolic", 100);
             self.verify_and_record(goal, &result.proof, "symbolic").await;
         }
 
@@ -181,6 +189,7 @@ impl Orchestrator {
         let result = mcts.search_with_progress(&initial, Some(progress_callback)).await?;
 
         if result.success && !result.proof.is_empty() {
+            self.writer.mark_verifying(&result, "hybrid", max_iter);
             self.verify_and_record(goal, &result.proof, "hybrid").await;
         }
 

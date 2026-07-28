@@ -49,12 +49,10 @@ pub struct SearchConfig {
     pub max_branches: usize,
     pub beam_width: usize,
     pub timeout_seconds: u64,
-    #[serde(default = "default_initial_goal")]
+    /// No default on purpose: a discovery run must target a goal the caller
+    /// actually chose, not a silently-substituted placeholder.
+    #[serde(default)]
     pub initial_goal: String,
-}
-
-fn default_initial_goal() -> String {
-    "1 + 1 = 2".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -109,7 +107,7 @@ impl Default for Config {
                 max_branches: 16,
                 beam_width: 5,
                 timeout_seconds: 300,
-                initial_goal: "1 + 1 = 2".to_string(),
+                initial_goal: String::new(),
             },
             publish: PublishConfig {
                 mathlib_repo: "leanprover-community/mathlib4".to_string(),

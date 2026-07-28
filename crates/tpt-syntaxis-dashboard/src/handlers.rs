@@ -30,6 +30,17 @@ fn find_theorem(store: &DataStore, id: &str) -> Option<Theorem> {
     store.find_theorem(id)
 }
 
+/// Rejected discoveries stay in `discoveries.jsonl` (so the detail page and
+/// stats can still reference them) but should never show up in a listing —
+/// "reject" is meant to dismiss it, not just badge it.
+fn visible_theorems(store: &DataStore) -> Vec<Theorem> {
+    store
+        .load_theorems()
+        .into_iter()
+        .filter(|t| t.status != "rejected")
+        .collect()
+}
+
 // ── Pages ──
 
 #[derive(Deserialize)]
@@ -42,8 +53,8 @@ pub async fn index(
     Query(query): Query<IndexQuery>,
 ) -> impl IntoResponse {
     let (store, api_key, _, _) = &*state;
-    let theorems = store.load_theorems();
-    let stats = compute_stats(&theorems);
+    let stats = compute_stats(&store.load_theorems());
+    let theorems = visible_theorems(store);
     let progress = store.get_progress();
     let key_masked = api_key.masked_key();
     let key_configured = api_key.is_configured();
@@ -58,7 +69,7 @@ pub async fn index(
 }
 
 pub async fn theorems(State(state): State<AppState>) -> impl IntoResponse {
-    let theorems = state.0.load_theorems();
+    let theorems = visible_theorems(&state.0);
     Html(templates::theorems_page(&theorems))
 }
 
@@ -75,18 +86,20 @@ pub async fn theorem_detail(
 #[derive(Deserialize)]
 pub struct SearchForm {
     pub backend: String,
-    #[serde(default = "default_goal")]
     pub goal: String,
-}
-
-fn default_goal() -> String {
-    "1 + 1 = 2".to_string()
 }
 
 pub async fn start_search(
     State(state): State<AppState>,
     Form(form): Form<SearchForm>,
-) -> Redirect {
+) -> Result<Redirect, (StatusCode, String)> {
+    if form.goal.trim().is_empty() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Enter a goal to search for — there is no default.".to_string(),
+        ));
+    }
+
     let (store, _, search, base_config) = &*state;
 
     let mode = match form.backend.as_str() {
@@ -112,7 +125,7 @@ pub async fn start_search(
     store.update_progress(progress);
 
     search.start(config).await;
-    Redirect::to("/")
+    Ok(Redirect::to("/"))
 }
 
 pub async fn stop_search(State(state): State<AppState>) -> Redirect {
@@ -223,7 +236,7 @@ pub async fn flag_for_submission(
 // ── HTMX Fragments ──
 
 pub async fn theorems_fragment(State(state): State<AppState>) -> impl IntoResponse {
-    let theorems = state.0.load_theorems();
+    let theorems = visible_theorems(&state.0);
     Html(templates::theorems_fragment(&theorems))
 }
 

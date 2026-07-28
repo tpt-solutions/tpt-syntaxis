@@ -6,40 +6,48 @@ type Goal = (&'static str, &'static str, &'static str);
 /// (category name, goals)
 type GoalCategory = (&'static str, &'static [Goal]);
 
-/// Common mathematical goals organized by category for user discovery
+/// Common mathematical goals organized by category for user discovery.
+///
+/// Every entry here must be a *closed* Lean proposition — no free variables
+/// without an explicit binder/type, and no bare lemma names (a lemma name
+/// applied to arguments is a proof *term*, not a proposition; using one as
+/// a goal is a type error: "type expected, got <term>"). `verify.rs` splices
+/// this string directly into `theorem tpt_syntaxis_candidate : <goal> := by`
+/// with no variable declarations of its own, so anything unbound here fails
+/// to even elaborate, regardless of what the search backend does.
 pub(crate) const GOAL_CATEGORIES: &[GoalCategory] = &[
     ("Arithmetic & Algebra", &[
         ("1 + 1 = 2", "Basic arithmetic", "easy"),
-        ("a + b = b + a", "Commutativity of addition", "easy"),
-        ("a * (b + c) = a * b + a * c", "Distributive property", "easy"),
-        ("(a + b)² = a² + 2ab + b²", "Binomial square", "easy"),
-        ("a - a = 0", "Additive inverse", "easy"),
-        ("a * 0 = 0", "Multiplication by zero", "easy"),
-        ("(a + b) * (a - b) = a² - b²", "Difference of squares", "medium"),
-        ("a² - b² = (a - b)(a + b)", "Difference of squares (alt)", "medium"),
+        ("∀ a b : ℕ, a + b = b + a", "Commutativity of addition", "easy"),
+        ("∀ a b c : ℕ, a * (b + c) = a * b + a * c", "Distributive property", "easy"),
+        ("∀ a b : ℤ, (a + b) ^ 2 = a ^ 2 + 2 * a * b + b ^ 2", "Binomial square", "easy"),
+        ("∀ a : ℤ, a - a = 0", "Additive inverse", "easy"),
+        ("∀ a : ℕ, a * 0 = 0", "Multiplication by zero", "easy"),
+        ("∀ a b : ℤ, (a + b) * (a - b) = a ^ 2 - b ^ 2", "Difference of squares", "medium"),
+        ("∀ a b : ℤ, a ^ 2 - b ^ 2 = (a - b) * (a + b)", "Difference of squares (alt)", "medium"),
     ]),
     ("Number Theory", &[
-        ("Nat.prime 7", "Prime check", "easy"),
+        ("Nat.Prime 7", "Prime check", "easy"),
         ("∀ n : ℕ, n ∣ n", "Reflexivity of divisibility", "easy"),
-        ("Nat.gcd a b ∣ a ∧ Nat.gcd a b ∣ b", "GCD properties", "medium"),
+        ("∀ a b : ℕ, Nat.gcd a b ∣ a ∧ Nat.gcd a b ∣ b", "GCD properties", "medium"),
         ("∀ p : ℕ, Nat.Prime p → ∃ q : ℕ, Nat.Prime q ∧ p < q", "Infinitude of primes", "hard"),
-        ("∀ n : ℕ, n² % 3 = 0 ∨ n² % 3 = 1", "Quadratic residues mod 3", "medium"),
-        ("Nat.prime 2", "2 is prime", "easy"),
+        ("∀ n : ℕ, n ^ 2 % 3 = 0 ∨ n ^ 2 % 3 = 1", "Quadratic residues mod 3", "medium"),
+        ("Nat.Prime 2", "2 is prime", "easy"),
         ("∀ a b : ℕ, Nat.gcd a b = Nat.gcd b a", "GCD commutativity", "medium"),
         ("∀ n : ℕ, n > 1 → ∃ p : ℕ, Nat.Prime p ∧ p ∣ n", "Every number has prime factor", "hard"),
     ]),
     ("Linear Algebra", &[
-        ("∀ (A : Matrix n n ℝ), A.det = A.transpose.det", "Determinant transpose", "medium"),
-        ("∀ (A B : Matrix n n ℝ), (A * B).det = A.det * B.det", "Determinant multiplicative", "medium"),
-        ("Aᵀ * A = I → A.det = 1 ∨ A.det = -1", "Orthogonal matrix determinant", "hard"),
-        ("∀ (A : Matrix n n ℝ), A.det ≠ 0 ↔ IsUnit A.det", "Invertible iff det is unit", "medium"),
+        ("∀ (n : Type) [Fintype n] [DecidableEq n] (A : Matrix n n ℝ), A.det = A.transpose.det", "Determinant transpose", "medium"),
+        ("∀ (n : Type) [Fintype n] [DecidableEq n] (A B : Matrix n n ℝ), (A * B).det = A.det * B.det", "Determinant multiplicative", "medium"),
+        ("∀ (n : Type) [Fintype n] [DecidableEq n] (A : Matrix n n ℝ), Aᵀ * A = 1 → A.det = 1 ∨ A.det = -1", "Orthogonal matrix determinant", "hard"),
+        ("∀ (n : Type) [Fintype n] [DecidableEq n] (A : Matrix n n ℝ), A.det ≠ 0 ↔ IsUnit A.det", "Invertible iff det is unit", "medium"),
     ]),
     ("Analysis", &[
         ("ContinuousOn (fun x : ℝ => x ^ 2) (Set.Icc 0 1)", "Continuity of x²", "easy"),
-        ("HasDerivAt (fun x : ℝ => x ^ 2) (2 * x) x", "Derivative of x²", "easy"),
+        ("∀ x : ℝ, HasDerivAt (fun y : ℝ => y ^ 2) (2 * x) x", "Derivative of x²", "easy"),
         ("∑' n : ℕ, (1 / 2 : ℝ) ^ n = 2", "Geometric series sum", "medium"),
         ("ContinuousOn (fun x : ℝ => Real.exp x) Set.univ", "Continuity of exp", "medium"),
-        ("HasDerivAt (fun x : ℝ => Real.sin x) (Real.cos x) x", "Derivative of sin", "medium"),
+        ("∀ x : ℝ, HasDerivAt (fun y : ℝ => Real.sin y) (Real.cos x) x", "Derivative of sin", "medium"),
     ]),
     ("Open Problems (Hard)", &[
         ("∃ p : ℕ, Nat.Prime p ∧ Nat.Prime (p + 2) ∧ p > 10^6", "Twin primes > 1M", "open"),
@@ -49,13 +57,13 @@ pub(crate) const GOAL_CATEGORIES: &[GoalCategory] = &[
         ("∀ n : ℕ, ∃ p : ℕ, Nat.Prime p ∧ p > n ∧ p < 2 * n", "Bertrand's postulate", "hard"),
     ]),
     ("Lean/Mathlib Lemmas", &[
-        ("Nat.add_comm a b", "Addition commutativity", "easy"),
-        ("Nat.mul_assoc a b c", "Multiplication associativity", "easy"),
-        ("List.reverse (List.reverse l) = l", "Double reverse", "easy"),
-        ("Finset.card_union_add_card_inter", "Inclusion-exclusion", "medium"),
-        ("LinearIndependent.singleton_iff", "Linear independence", "medium"),
-        ("Set.ext_iff", "Set extensionality", "easy"),
-        ("Function.funext_iff", "Function extensionality", "easy"),
+        ("∀ a b : ℕ, a + b = b + a", "Addition commutativity", "easy"),
+        ("∀ a b c : ℕ, a * b * c = a * (b * c)", "Multiplication associativity", "easy"),
+        ("∀ (l : List ℕ), l.reverse.reverse = l", "Double reverse", "easy"),
+        ("∀ (s t : Finset ℕ), (s ∪ t).card + (s ∩ t).card = s.card + t.card", "Inclusion-exclusion", "medium"),
+        ("∀ (v : ℝ), v ≠ 0 → LinearIndependent ℝ (fun _ : Fin 1 => v)", "Linear independence", "medium"),
+        ("∀ (s t : Set ℕ), s = t ↔ ∀ x, x ∈ s ↔ x ∈ t", "Set extensionality", "easy"),
+        ("∀ (f g : ℕ → ℕ), f = g ↔ ∀ x, f x = g x", "Function extensionality", "easy"),
     ]),
     ("Topology", &[
         ("IsOpen (Set.Ioo (0 : ℝ) 1)", "Open interval is open", "easy"),
@@ -63,9 +71,9 @@ pub(crate) const GOAL_CATEGORIES: &[GoalCategory] = &[
         ("ContinuousOn (fun x : ℝ => x) Set.univ", "Identity is continuous", "easy"),
     ]),
     ("Set Theory", &[
-        ("A ∪ B = B ∪ A", "Union commutativity", "easy"),
-        ("A ∩ B = B ∩ A", "Intersection commutativity", "easy"),
-        ("A ⊆ B → B ⊆ C → A ⊆ C", "Subset transitivity", "easy"),
+        ("∀ A B : Set ℕ, A ∪ B = B ∪ A", "Union commutativity", "easy"),
+        ("∀ A B : Set ℕ, A ∩ B = B ∩ A", "Intersection commutativity", "easy"),
+        ("∀ A B C : Set ℕ, A ⊆ B → B ⊆ C → A ⊆ C", "Subset transitivity", "easy"),
     ]),
 ];
 
@@ -426,7 +434,7 @@ pub fn render_search_panel(
     key_configured: bool,
     goal_prefill: Option<&str>,
 ) -> String {
-    let goal_value = goal_prefill.unwrap_or("1 + 1 = 2");
+    let goal_value = goal_prefill.unwrap_or("");
     if progress.running {
         let pct = if progress.max_iterations > 0 {
             (progress.iterations as f64 / progress.max_iterations as f64 * 100.0) as u32
@@ -500,7 +508,7 @@ pub fn render_search_panel(
 <form method="post" action="/search/start" style="display:flex;flex-wrap:wrap;align-items:end;gap:0.75rem">
 <div style="flex:1;min-width:300px">
 <label style="color:#94a3b8;font-size:0.85rem;display:block;margin-bottom:0.25rem">Goal to prove</label>
-<input type="text" name="goal" list="goal-suggestions" value="{goal_value}" placeholder="e.g. 1 + 1 = 2, Nat.prime 7, Nat.add_comm a b" style="width:100%;padding:0.4rem;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;font-family:monospace;font-size:0.85rem">
+<input type="text" name="goal" list="goal-suggestions" value="{goal_value}" placeholder="e.g. Nat.prime 7, Nat.add_comm a b" required style="width:100%;padding:0.4rem;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;font-family:monospace;font-size:0.85rem">
 <datalist id="goal-suggestions">
 {}
 </datalist>
@@ -560,7 +568,7 @@ pub fn render_search_panel(
 <form method="post" action="/search/start" style="display:flex;flex-wrap:wrap;align-items:end;gap:0.75rem;margin-top:0.75rem">
 <div style="flex:1;min-width:300px">
 <label style="color:#94a3b8;font-size:0.85rem;display:block;margin-bottom:0.25rem">Goal to prove</label>
-<input type="text" name="goal" list="goal-suggestions" value="{goal_value}" placeholder="e.g. 1 + 1 = 2, Nat.prime 7, Nat.add_comm a b" style="width:100%;padding:0.4rem;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;font-family:monospace;font-size:0.85rem">
+<input type="text" name="goal" list="goal-suggestions" value="{goal_value}" placeholder="e.g. Nat.prime 7, Nat.add_comm a b" required style="width:100%;padding:0.4rem;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;font-family:monospace;font-size:0.85rem">
 <datalist id="goal-suggestions">
 {}
 </datalist>
