@@ -61,6 +61,97 @@ fn test_proof_shape_serialization() {
     assert_eq!(shape, ProofShape::Induction);
 }
 
+/// End-to-end Lean kernel verification: replaces a `sorry` with a valid proof
+/// and confirms the sorry diagnostic disappears.
+///
+/// Requires a working `lean` binary on PATH. Run manually with:
+///   cargo test -p tpt-syntaxis-core -- --ignored test_lean_kernel_verifies_sorry_gone
+#[tokio::test]
+#[ignore = "requires lean binary on PATH"]
+async fn test_lean_kernel_verifies_sorry_gone() {
+    use std::time::Duration;
+    use tpt_syntaxis_bridge::LeanServer;
+
+    // Write a Lean file containing a sorry into a temp location.
+    let tmp_dir = std::env::temp_dir().join("tpt_syntaxis_sorry_test");
+    tokio::fs::create_dir_all(&tmp_dir).await.expect("create tmp dir");
+    let file_path = tmp_dir.join("sorry_test.lean");
+    let uri = format!("file://{}", file_path.display());
+
+    let sorry_content = "theorem simple_add (a b : Nat) : a + b = b + a := by\n  sorry\n";
+    tokio::fs::write(&file_path, sorry_content).await.expect("write lean file");
+
+    let mut server = LeanServer::spawn(None).await.expect("spawn lean server");
+    server.initialize().await.expect("lean initialize");
+    server.open_file(&file_path).await.expect("open file with sorry");
+
+    // Wait for Lean to emit a diagnostic containing "sorry".
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    let mut saw_sorry = false;
+    while tokio::time::Instant::now() < deadline && !saw_sorry {
+        match tokio::time::timeout(Duration::from_millis(500), server.recv_notification()).await {
+            Ok(Some(notif)) if notif.method == "textDocument/publishDiagnostics" => {
+                let has_sorry = notif
+                    .params
+                    .as_ref()
+                    .and_then(|p| p.get("diagnostics"))
+                    .and_then(|d| d.as_array())
+                    .map(|diags| {
+                        diags.iter().any(|d| {
+                            d.get("message")
+                                .and_then(|m| m.as_str())
+                                .unwrap_or("")
+                                .contains("sorry")
+                        })
+                    })
+                    .unwrap_or(false);
+                if has_sorry {
+                    saw_sorry = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(saw_sorry, "Lean should report a sorry diagnostic for the initial file");
+
+    // Replace sorry with a valid proof.
+    let proof_content =
+        "theorem simple_add (a b : Nat) : a + b = b + a := by\n  exact Nat.add_comm a b\n";
+    server.change_file(&uri, 2, proof_content).await.expect("update file with proof");
+
+    // Wait until Lean re-checks and the sorry diagnostic is absent.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    let mut sorry_gone = false;
+    while tokio::time::Instant::now() < deadline && !sorry_gone {
+        match tokio::time::timeout(Duration::from_millis(500), server.recv_notification()).await {
+            Ok(Some(notif)) if notif.method == "textDocument/publishDiagnostics" => {
+                let has_sorry = notif
+                    .params
+                    .as_ref()
+                    .and_then(|p| p.get("diagnostics"))
+                    .and_then(|d| d.as_array())
+                    .map(|diags| {
+                        diags.iter().any(|d| {
+                            d.get("message")
+                                .and_then(|m| m.as_str())
+                                .unwrap_or("")
+                                .contains("sorry")
+                        })
+                    })
+                    .unwrap_or(false);
+                if !has_sorry {
+                    sorry_gone = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(sorry_gone, "sorry diagnostic should be absent after valid proof replaces it");
+
+    server.shutdown().await.expect("shutdown lean server");
+    let _ = tokio::fs::remove_file(&file_path).await;
+}
+
 #[tokio::test]
 async fn test_backend_modes() {
     use tpt_syntaxis_core::backend::backend_from_mode;

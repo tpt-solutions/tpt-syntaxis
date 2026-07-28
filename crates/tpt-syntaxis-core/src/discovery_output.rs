@@ -47,14 +47,6 @@ impl DiscoveryWriter {
         }
     }
 
-    pub fn clone(&self) -> Self {
-        Self {
-            discoveries_path: self.discoveries_path.clone(),
-            progress_path: self.progress_path.clone(),
-            counter: Arc::clone(&self.counter),
-        }
-    }
-
     pub fn write_discovery(
         &self,
         theorem_name: &str,

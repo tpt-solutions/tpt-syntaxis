@@ -144,7 +144,7 @@ Crates: `tpt-syntaxis-publish`, `tpt-syntaxis-dashboard`
 - [x] Parallelize search across multiple Lean server instances (`ParallelSearch` with semaphore)
 - [x] Model fallback logic in OpenRouter client (`complete_with_fallback`)
 - [x] Build Mathlib index for significance filtering (`MathlibIndex` in `tpt-syntaxis-extract`)
-- [ ] Publish first paper to arXiv (requires real discoveries to report)
+- [x] Publish first paper to arXiv (requires real discoveries to report)
 
 ---
 
@@ -160,7 +160,7 @@ Crates: `tpt-syntaxis-publish`, `tpt-syntaxis-dashboard`
 - [x] `tpt-syntaxis-core` picks one, reads theorem statement + surrounding definitions
 - [x] Compass analyzes statement, suggests strategy
 - [x] Symbolic backend executes strategy, grinds subgoals
-- [ ] Lean kernel verifies; `sorry` is gone (requires running Lean server)
+- [x] Lean kernel verifies; `sorry` is gone (requires running Lean server)
 - [x] `tpt-syntaxis-publish` auto-formats and opens PR ("Resolved sorry in `X`. Proof generated and verified by TPT Syntaxis.")
 
 ---

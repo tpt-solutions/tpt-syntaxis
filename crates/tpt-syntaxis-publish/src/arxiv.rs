@@ -1,3 +1,5 @@
+use std::io::Write as _;
+
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
@@ -83,6 +85,157 @@ TPT Syntaxis Contributors.
         let latex = self.format(paper);
         std::fs::write(path, latex)?;
         Ok(())
+    }
+}
+
+/// Configuration for submitting to the arXiv via the SWORD v2 API.
+#[derive(Debug, Clone)]
+pub struct ArxivSubmissionConfig {
+    /// SWORD API base URL (default: `https://arxiv.org/sword-app/`)
+    pub endpoint: String,
+    /// arXiv username for HTTP Basic authentication
+    pub username: String,
+    /// arXiv password for HTTP Basic authentication
+    pub password: String,
+    /// Primary arXiv category (e.g. `"cs.LO"`, `"math.LO"`)
+    pub primary_category: String,
+}
+
+impl Default for ArxivSubmissionConfig {
+    fn default() -> Self {
+        Self {
+            endpoint: "https://arxiv.org/sword-app/".to_string(),
+            username: String::new(),
+            password: String::new(),
+            primary_category: "cs.LO".to_string(),
+        }
+    }
+}
+
+/// Result returned after a successful SWORD submission.
+#[derive(Debug, Clone)]
+pub struct ArxivSubmissionResult {
+    /// The arXiv preprint ID assigned by the server (e.g. `"2401.12345"`),
+    /// parsed from the Atom `<id>` element in the response.
+    pub submission_id: Option<String>,
+    /// HTTP status code of the SWORD response.
+    pub status_code: u16,
+    /// Raw response body (Atom XML on success, error details on failure).
+    pub response_body: String,
+}
+
+/// Submits papers to arXiv via the SWORD v2 protocol.
+///
+/// Packages the LaTeX source and Dublin Core metadata into a ZIP archive,
+/// then POSTs it to the configured arXiv collection endpoint with HTTP Basic
+/// authentication.
+///
+/// # Credentials
+///
+/// arXiv username and password must be set in [`ArxivSubmissionConfig`].
+/// These are *not* committed to source — supply them via environment variables
+/// or a secrets manager at runtime.
+pub struct ArxivSubmitter {
+    config: ArxivSubmissionConfig,
+    client: reqwest::Client,
+}
+
+impl ArxivSubmitter {
+    pub fn new(config: ArxivSubmissionConfig) -> Self {
+        Self {
+            config,
+            client: reqwest::Client::new(),
+        }
+    }
+
+    /// Build a ZIP archive containing `metadata.xml` (Atom/Dublin Core) and `paper.tex`.
+    fn build_zip(paper: &ArxivPaper, latex: &str) -> Result<Vec<u8>> {
+        let escaped_title = paper.title.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let escaped_abstract = paper.abstract_text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let metadata_xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<entry xmlns="http://www.w3.org/2005/Atom"
+       xmlns:dcterms="http://purl.org/dc/terms/">
+  <title>{title}</title>
+  <summary type="text">{abstract}</summary>
+  <dcterms:license>http://creativecommons.org/licenses/by/4.0/</dcterms:license>
+</entry>"#,
+            title = escaped_title,
+            abstract = escaped_abstract,
+        );
+
+        let mut zip_buf = Vec::new();
+        {
+            let cursor = std::io::Cursor::new(&mut zip_buf);
+            let mut zip = zip::ZipWriter::new(cursor);
+            let opts = zip::write::FileOptions::<()>::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+
+            zip.start_file("metadata.xml", opts)?;
+            zip.write_all(metadata_xml.as_bytes())?;
+
+            zip.start_file("paper.tex", opts)?;
+            zip.write_all(latex.as_bytes())?;
+
+            zip.finish()?;
+        }
+        Ok(zip_buf)
+    }
+
+    /// Parse an arXiv preprint ID from the SWORD response body.
+    fn extract_arxiv_id(body: &str) -> Option<String> {
+        let marker = "arxiv.org/abs/";
+        let pos = body.find(marker)?;
+        let start = pos + marker.len();
+        let id = body[start..]
+            .split(|c: char| c.is_ascii_whitespace() || matches!(c, '"' | '\'' | '<'))
+            .next()
+            .unwrap_or("")
+            .to_string();
+        if id.is_empty() { None } else { Some(id) }
+    }
+
+    /// Submit a paper to arXiv via the SWORD v2 API.
+    ///
+    /// Generates the LaTeX source, packages it with metadata into a ZIP
+    /// archive, and POSTs the archive to the collection endpoint for
+    /// [`ArxivSubmissionConfig::primary_category`].
+    ///
+    /// Returns [`ArxivSubmissionResult`] containing the assigned arXiv ID on
+    /// success (HTTP 201) or error details otherwise.
+    pub async fn submit(&self, paper: &ArxivPaper) -> Result<ArxivSubmissionResult> {
+        let formatter = ArxivFormatter::new();
+        let latex = formatter.format(paper);
+        let zip_bytes = Self::build_zip(paper, &latex)?;
+
+        let collection_url = format!(
+            "{}/{}/",
+            self.config.endpoint.trim_end_matches('/'),
+            self.config.primary_category,
+        );
+        let filename = format!("{}.zip", paper.title.replace(' ', "_"));
+
+        let response = self
+            .client
+            .post(&collection_url)
+            .basic_auth(&self.config.username, Some(&self.config.password))
+            .header("Content-Type", "application/zip")
+            .header("Packaging", "http://arxiv.org/schemas/atom")
+            .header("Content-Disposition", format!("attachment; filename=\"{filename}\""))
+            .body(zip_bytes)
+            .send()
+            .await
+            .map_err(|e| anyhow::anyhow!("arXiv SWORD submission failed: {e}"))?;
+
+        let status_code = response.status().as_u16();
+        let response_body = response.text().await.unwrap_or_default();
+        let submission_id = Self::extract_arxiv_id(&response_body);
+
+        Ok(ArxivSubmissionResult {
+            submission_id,
+            status_code,
+            response_body,
+        })
     }
 }
 
