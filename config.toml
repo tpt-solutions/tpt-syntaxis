@@ -1,6 +1,7 @@
 [discovery]
 # Options: "symbolic", "ai", "hybrid"
-backend = "hybrid"
+# "ai" and "hybrid" require OPENROUTER_API_KEY to be set.
+backend = "symbolic"
 
 [ai.openrouter]
 api_key = "${OPENROUTER_API_KEY}"
@@ -14,6 +15,9 @@ temperature = 0.7
 max_tokens = 1024
 
 [search]
+# The dashboard's search form always overrides this. This default only
+# matters for the bare `just run` / `cargo run --bin syntaxis` CLI path.
+initial_goal = "1 + 1 = 2"
 max_branches = 16
 beam_width = 5
 timeout_seconds = 300

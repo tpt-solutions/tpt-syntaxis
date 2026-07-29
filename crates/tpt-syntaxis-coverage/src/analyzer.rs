@@ -200,6 +200,8 @@ mod tests {
             theorem_name: Some("Nat.mul_comm".to_string()),
             theorem_statement: "theorem Nat.mul_comm".to_string(),
             surrounding_context: String::new(),
+            imports: vec![],
+            goal: None,
         }];
 
         let analyzer = CoverageAnalyzer::new(&index, sorry_entries);
@@ -229,6 +231,8 @@ mod tests {
             theorem_name: Some("A.thm1".to_string()),
             theorem_statement: String::new(),
             surrounding_context: String::new(),
+            imports: vec![],
+            goal: None,
         }];
 
         let analyzer = CoverageAnalyzer::new(&index, sorry_entries);

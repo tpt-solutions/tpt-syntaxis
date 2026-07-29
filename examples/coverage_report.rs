@@ -35,6 +35,8 @@ fn main() {
         theorem_name: Some("Nat.mul_comm".to_string()),
         theorem_statement: "theorem Nat.mul_comm".to_string(),
         surrounding_context: String::new(),
+        imports: vec![],
+        goal: None,
     }];
 
     let analyzer = CoverageAnalyzer::new(&index, sorry_entries);

@@ -3,12 +3,12 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use tracing::info;
 
-use crate::backend::backend_from_mode;
+use crate::backend::{backend_from_mode, HybridBackend};
 use crate::compass::SearchCompass;
 use crate::config::{BackendMode, Config};
 use crate::discovery_output::{DiscoveryWriter, ProgressRecord};
 use crate::openrouter::OpenRouterClient;
-use crate::search::{BeamSearch, MctsSearch, ProgressCallback, SearchProgress};
+use crate::search::{ProgressCallback, SearchProgress, TrialSearch};
 use crate::verify;
 
 /// Goal statements can reference Mathlib symbols the search backends know
@@ -17,7 +17,7 @@ use crate::verify;
 /// missing entry just makes verification correctly fail closed rather than
 /// falsely accept, so this only needs to be extended as new goal domains
 /// come up — it can never cause an incorrect "verified".
-fn extra_imports_for_goal(goal: &str) -> Vec<&'static str> {
+pub(crate) fn extra_imports_for_goal(goal: &str) -> Vec<&'static str> {
     let mut imports = Vec::new();
     let checks: &[(&str, &[&str])] = &[
         ("Prime", &["Mathlib.Data.Nat.Prime.Basic"]),
@@ -133,39 +133,52 @@ impl Orchestrator {
 
     async fn run_symbolic(&self) -> Result<()> {
         let backend = backend_from_mode(&BackendMode::Symbolic);
-        let search = BeamSearch::new(backend, self.config.search.beam_width, 100);
+        let max_candidates = self.config.search.max_branches;
+        let search = TrialSearch::new(backend, max_candidates);
 
         let initial = self.initial_state();
-        let goal = &self.config.search.initial_goal;
+        let goal = self.config.search.initial_goal.clone();
         info!("Symbolic search targeting goal: {}", goal);
 
-        let progress_callback = self.create_progress_callback("symbolic", 100);
+        let workspace_root = std::env::current_dir().unwrap_or_else(|_| ".".into());
+        let extra_imports = extra_imports_for_goal(&goal);
+
+        let progress_callback = self.create_progress_callback("symbolic", max_candidates);
         let result = search
-            .search_with_progress(&initial, Some(progress_callback))
+            .search_with_progress(
+                &initial,
+                &goal,
+                &workspace_root,
+                &extra_imports,
+                Some(progress_callback),
+            )
             .await?;
 
-        if result.success && !result.proof.is_empty() {
-            self.writer.mark_verifying(&result, "symbolic", 100);
-            self.verify_and_record(goal, &result.proof, "symbolic")
-                .await;
+        if result.success {
+            self.record_discovery(&goal, &result.proof, "symbolic");
         }
 
-        self.writer.mark_search_finished(&result, "symbolic", 100);
+        self.writer
+            .mark_search_finished(&result, "symbolic", max_candidates);
 
         info!(
-            "Symbolic search complete: success={}, explored={}, pruned={}",
-            result.success, result.states_explored, result.branches_pruned
+            "Symbolic search complete: success={}, candidates_tried={}",
+            result.success, result.states_explored
         );
         Ok(())
     }
 
+    /// AI-only mode: ask the model directly for tactics (no compass, no
+    /// symbolic fallback) and, exactly like every other mode, only ever
+    /// report/record success once one of those candidates has actually
+    /// kernel-verified — an unverified "suggestion" is not a proof.
     async fn run_ai(&self) -> Result<()> {
         let client = OpenRouterClient::new(
             &self.config.ai.openrouter.api_key,
             &self.config.ai.openrouter.base_url,
         );
 
-        let goal = &self.config.search.initial_goal;
+        let goal = self.config.search.initial_goal.clone();
         let suggestions = client
             .suggest_tactics(
                 &self.config.ai.openrouter.tactic_model,
@@ -174,114 +187,133 @@ impl Orchestrator {
             )
             .await?;
 
-        if !suggestions.is_empty() {
-            self.writer.write_discovery(
-                &format!(
-                    "ai_{}",
-                    goal.replace(' ', "_")
-                        .replace('+', "plus")
-                        .replace('=', "eq")
-                ),
-                &format!("AI-suggested tactics for: {}", goal),
-                &suggestions,
-                "NovelButSimple",
-            );
+        let workspace_root = std::env::current_dir().unwrap_or_else(|_| ".".into());
+        let extra_imports = extra_imports_for_goal(&goal);
+
+        let mut verified_proof: Option<Vec<String>> = None;
+        for tactic in &suggestions {
+            let candidate = vec![tactic.clone()];
+            if let Ok(outcome) =
+                verify::verify_proof(&workspace_root, &goal, &candidate, &extra_imports).await
+            {
+                if outcome.verified {
+                    verified_proof = Some(candidate);
+                    break;
+                }
+            }
         }
 
-        let fake_result = crate::search::SearchResult {
-            success: !suggestions.is_empty(),
-            proof: suggestions.clone(),
-            states_explored: 1,
+        let success = verified_proof.is_some();
+        if let Some(proof) = &verified_proof {
+            self.record_discovery(&goal, proof, "ai");
+        }
+
+        let result = crate::search::SearchResult {
+            success,
+            proof: verified_proof.unwrap_or_default(),
+            states_explored: suggestions.len(),
             branches_pruned: 0,
-            iterations: 1,
+            iterations: suggestions.len(),
             elapsed_ms: 0,
         };
-        self.writer.mark_search_finished(&fake_result, "ai", 1);
+        self.writer
+            .mark_search_finished(&result, "ai", suggestions.len().max(1));
 
-        info!("AI suggested tactics: {:?}", suggestions);
+        info!(
+            "AI search complete: success={}, candidates_tried={}",
+            success,
+            suggestions.len()
+        );
         Ok(())
     }
 
     async fn run_hybrid(&self) -> Result<()> {
+        let initial = self.initial_state();
+        let goal = self.config.search.initial_goal.clone();
+        info!("Hybrid search targeting goal: {}", goal);
+
+        // The AI compass only ever returns lemma names/strategy metadata
+        // (`CompassAdvice`), never tactic code — `HybridBackend` is what
+        // turns those into concrete candidates. Oriented once per run, not
+        // per candidate, to bound OpenRouter cost/latency; a failed/missing
+        // API key falls back to symbolic-only candidates rather than
+        // aborting the search.
         let client = OpenRouterClient::new(
             &self.config.ai.openrouter.api_key,
             &self.config.ai.openrouter.base_url,
         );
-
         let compass = SearchCompass::new(client, &self.config.ai.openrouter.compass_model);
-
-        let backend = backend_from_mode(&BackendMode::Hybrid);
-        let max_iter = self.config.search.max_branches * 100;
-
-        let mcts = MctsSearch::new(backend, max_iter);
-        let initial = self.initial_state();
-        let goal = &self.config.search.initial_goal;
-        info!("Hybrid search targeting goal: {}", goal);
-
-        let progress_callback = self.create_progress_callback("hybrid", max_iter);
-        let result = mcts
-            .search_with_progress(&initial, Some(progress_callback))
-            .await?;
-
-        if result.success && !result.proof.is_empty() {
-            self.writer.mark_verifying(&result, "hybrid", max_iter);
-            self.verify_and_record(goal, &result.proof, "hybrid").await;
-        }
-
-        self.writer
-            .mark_search_finished(&result, "hybrid", max_iter);
-
-        info!(
-            "Hybrid search complete: success={}, explored={}, pruned={}",
-            result.success, result.states_explored, result.branches_pruned
-        );
-
-        drop(compass);
-        Ok(())
-    }
-
-    /// Compiles a heuristically-"found" proof against the real Lean kernel
-    /// before ever writing it to `discoveries.jsonl`. The search backends'
-    /// notion of success is just pattern-matching on tactic names — this is
-    /// the only point where that gets checked against ground truth.
-    async fn verify_and_record(&self, goal: &str, proof: &[String], mode: &str) {
-        let workspace_root = std::env::current_dir().unwrap_or_else(|_| ".".into());
-        let extra_imports = extra_imports_for_goal(goal);
-
-        let outcome = verify::verify_proof(&workspace_root, goal, proof, &extra_imports).await;
-
-        match outcome {
-            Ok(outcome) if outcome.verified => {
-                let slug = goal
-                    .replace(' ', "_")
-                    .replace('+', "plus")
-                    .replace('=', "eq");
-                self.writer.write_discovery(
-                    &format!("{mode}_{slug}"),
-                    &format!("Kernel-verified by {mode} search: {goal}"),
-                    proof,
-                    if mode == "hybrid" {
-                        "NovelAndDeep"
-                    } else {
-                        "NovelButSimple"
-                    },
-                );
-                info!("Kernel verification PASSED for goal: {}", goal);
-            }
-            Ok(outcome) => {
+        let compass_lemmas = match compass.orient(&initial).await {
+            Ok(advice) => {
                 info!(
-                    "Kernel verification FAILED for goal: {} — heuristic search claimed success \
-                     but the proof did not actually check; discarding. Log: {}",
-                    goal, outcome.log
+                    "Compass suggested {} candidate lemma(s), proof shape {:?}",
+                    advice.candidate_lemmas.len(),
+                    advice.proof_shape
                 );
+                advice.candidate_lemmas
             }
             Err(e) => {
                 info!(
-                    "Kernel verification could not run for goal: {} — {}",
-                    goal, e
+                    "Compass orientation failed, continuing with symbolic-only candidates: {}",
+                    e
                 );
+                Vec::new()
             }
+        };
+
+        let backend: Box<dyn crate::backend::DiscoveryBackend> =
+            Box::new(HybridBackend::with_compass_lemmas(compass_lemmas));
+        let max_candidates = self.config.search.max_branches;
+        let search = TrialSearch::new(backend, max_candidates);
+
+        let workspace_root = std::env::current_dir().unwrap_or_else(|_| ".".into());
+        let extra_imports = extra_imports_for_goal(&goal);
+
+        let progress_callback = self.create_progress_callback("hybrid", max_candidates);
+        let result = search
+            .search_with_progress(
+                &initial,
+                &goal,
+                &workspace_root,
+                &extra_imports,
+                Some(progress_callback),
+            )
+            .await?;
+
+        if result.success {
+            self.record_discovery(&goal, &result.proof, "hybrid");
         }
+
+        self.writer
+            .mark_search_finished(&result, "hybrid", max_candidates);
+
+        info!(
+            "Hybrid search complete: success={}, candidates_tried={}",
+            result.success, result.states_explored
+        );
+        Ok(())
+    }
+
+    /// Records a proof that has already kernel-verified (`TrialSearch`/
+    /// `run_ai` only ever call this once `verify::verify_proof` reported
+    /// `verified: true`) — there is no separate re-verification step here
+    /// anymore, since "success" now only ever means "kernel-verified."
+    fn record_discovery(&self, goal: &str, proof: &[String], mode: &str) {
+        let slug = goal
+            .replace(' ', "_")
+            .replace('+', "plus")
+            .replace('=', "eq");
+        self.writer.write_discovery(
+            &format!("{mode}_{slug}"),
+            &format!("Kernel-verified by {mode} search: {goal}"),
+            proof,
+            if mode == "hybrid" {
+                "NovelAndDeep"
+            } else {
+                "NovelButSimple"
+            },
+        );
+        info!("Kernel verification PASSED for goal: {}", goal);
     }
 
     fn create_progress_callback(&self, mode: &str, _max_iterations: usize) -> ProgressCallback {
@@ -297,6 +329,7 @@ impl Orchestrator {
                     states_explored: progress.states_explored,
                     branches_pruned: progress.branches_pruned,
                     discoveries: writer.count_discoveries(),
+                    new_discoveries: writer.new_discoveries(),
                     elapsed_ms: progress.elapsed_ms,
                     mode: mode.clone(),
                     started_at: None,

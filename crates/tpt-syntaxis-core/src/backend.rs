@@ -94,6 +94,18 @@ impl Default for SymbolicBackend {
     }
 }
 
+/// A goal still headed by `∀`/`∃` is a Pi type, not yet the bare
+/// equality/inequality that `ring`/`omega`/`norm_num`/`linarith` expect —
+/// those tactics error on a Pi-typed goal rather than stripping the binder
+/// themselves. `intro` must be tried first, or every quantified goal would
+/// be structurally unclosable regardless of which closing tactic follows it.
+fn goal_needs_intro(state: &LeanTacticState) -> bool {
+    state
+        .goals
+        .iter()
+        .any(|g| g.target.trim_start().starts_with('∀'))
+}
+
 impl SymbolicBackend {
     pub fn new() -> Self {
         Self {
@@ -104,17 +116,7 @@ impl SymbolicBackend {
     pub fn suggest_from_simp(&self, state: &LeanTacticState, n: usize) -> Vec<String> {
         let mut suggestions = Vec::new();
 
-        // A goal still headed by `∀`/`∃` is a Pi type, not yet the bare
-        // equality/inequality that `ring`/`omega`/`norm_num`/`linarith`
-        // expect — those tactics error on a Pi-typed goal rather than
-        // stripping the binder themselves. `intro` must be tried first, or
-        // every quantified goal in the curated library would be structurally
-        // unclosable regardless of which closing tactic follows it.
-        if state
-            .goals
-            .iter()
-            .any(|g| g.target.trim_start().starts_with('∀'))
-        {
+        if goal_needs_intro(state) {
             suggestions.push("intro".to_string());
         }
 
@@ -180,8 +182,17 @@ impl DiscoveryBackend for AiBackendPlaceholder {
 
 // ── Hybrid Backend ──
 
+/// Hybrid mode's AI half never writes tactic code — architecturally, the AI
+/// compass (`compass.rs::SearchCompass`) only ever returns lemma *names* and
+/// strategy metadata (`CompassAdvice`), never Lean syntax. `HybridBackend`
+/// turns those lemma names into concrete tactic candidates itself (plain
+/// Rust string formatting, not AI output) and tries them ahead of the
+/// generic symbolic fallback, so a search run that got real compass advice
+/// actually behaves differently from plain symbolic mode instead of
+/// silently ignoring it.
 pub struct HybridBackend {
     symbolic: SymbolicBackend,
+    compass_lemmas: Vec<String>,
 }
 
 impl Default for HybridBackend {
@@ -194,6 +205,14 @@ impl HybridBackend {
     pub fn new() -> Self {
         Self {
             symbolic: SymbolicBackend::new(),
+            compass_lemmas: Vec::new(),
+        }
+    }
+
+    pub fn with_compass_lemmas(compass_lemmas: Vec<String>) -> Self {
+        Self {
+            symbolic: SymbolicBackend::new(),
+            compass_lemmas,
         }
     }
 }
@@ -205,15 +224,32 @@ impl DiscoveryBackend for HybridBackend {
         state: &LeanTacticState,
         n: usize,
     ) -> anyhow::Result<Vec<String>> {
-        let mut suggestions = self.symbolic.suggest_from_simp(state, n);
-        // In full implementation, compass suggestions would be prepended
-        // For now, symbolic provides the core suggestions
+        let mut suggestions: Vec<String> = Vec::new();
+        // `intro` is pushed directly (not via `suggest_from_simp`, whose own
+        // copy could get truncated out once compass candidates are added
+        // ahead of it) so a quantified goal never loses its binder-stripping
+        // step just because the compass had a lot to say.
+        if goal_needs_intro(state) {
+            suggestions.push("intro".to_string());
+        }
+        // Compass-derived candidates come next so they survive truncation
+        // ahead of the generic fallback — this is what makes hybrid mode an
+        // actual guided search rather than symbolic mode with extra latency.
+        for lemma in &self.compass_lemmas {
+            suggestions.push(format!("simp [{lemma}]"));
+            suggestions.push(format!("exact {lemma}"));
+            suggestions.push(format!("apply {lemma}"));
+        }
+        for tactic in self.symbolic.suggest_from_simp(state, n) {
+            if !suggestions.contains(&tactic) {
+                suggestions.push(tactic);
+            }
+        }
         suggestions.truncate(n);
         Ok(suggestions)
     }
 
     async fn suggest_conjectures(&self, context: &str) -> anyhow::Result<Vec<String>> {
-        // Placeholder: in full impl, uses SearchCompass
         let _ = context;
         Ok(vec![])
     }

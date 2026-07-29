@@ -12,7 +12,12 @@ pub struct SearchProgress {
     pub max_iterations: usize,
     pub states_explored: usize,
     pub branches_pruned: usize,
+    /// Lifetime total discoveries ever recorded — NOT what the UI should show
+    /// as "this run's" result (see `new_discoveries`).
     pub discoveries: usize,
+    /// Discoveries recorded since the current/most recent search started.
+    #[serde(default)]
+    pub new_discoveries: usize,
     pub elapsed_ms: u64,
     pub mode: String,
     pub started_at: Option<String>,
@@ -27,6 +32,7 @@ impl Default for SearchProgress {
             states_explored: 0,
             branches_pruned: 0,
             discoveries: 0,
+            new_discoveries: 0,
             elapsed_ms: 0,
             mode: "symbolic".to_string(),
             started_at: None,

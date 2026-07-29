@@ -10,7 +10,7 @@ use tpt_syntaxis_bridge::LeanTacticState;
 /// 6. Publish formats for Mathlib PR
 use tpt_syntaxis_core::backend::{DiscoveryBackend, SymbolicBackend};
 use tpt_syntaxis_core::compass::ProofShape;
-use tpt_syntaxis_core::search::BeamSearch;
+use tpt_syntaxis_core::search::TrialSearch;
 
 #[tokio::test]
 async fn test_symbolic_backend_suggests_tactics() {
@@ -32,24 +32,46 @@ async fn test_symbolic_backend_suggests_tactics() {
         .any(|s| s.contains("norm_num") || s.contains("simp")));
 }
 
+/// `TrialSearch` shells out to the real `lake env lean` toolchain per
+/// candidate — unlike the old fake-simulation `BeamSearch` this replaces,
+/// there's no in-memory-only path to exercise. Run manually with:
+///   cargo test -p tpt-syntaxis-core -- --ignored test_trial_search_runs
 #[tokio::test]
-async fn test_beam_search_runs() {
+#[ignore = "requires lake/lean binary on PATH"]
+async fn test_trial_search_runs() {
     let backend = Box::new(SymbolicBackend::new());
-    let search = BeamSearch::new(backend, 3, 10);
-    let state = LeanTacticState::default();
+    let search = TrialSearch::new(backend, 3);
+    let state = LeanTacticState {
+        goals: vec![tpt_syntaxis_bridge::LeanGoal {
+            name: None,
+            hypothesis: vec![],
+            target: "1 + 1 = 2".to_string(),
+        }],
+        messages: vec![],
+        tactic_pos: None,
+    };
+    let workspace_root = std::env::current_dir().unwrap();
 
-    let result = search.search(&state).await.unwrap();
-    assert!(result.states_explored >= 0);
+    let result = search
+        .search_with_progress(&state, "1 + 1 = 2", &workspace_root, &[], None)
+        .await
+        .unwrap();
+    assert!(
+        result.success,
+        "1 + 1 = 2 should kernel-verify via norm_num"
+    );
 }
 
 #[test]
 fn test_compass_prompt_rejects_tactic_code() {
-    let bad_responses = vec![
+    let bad_responses = [
         r#"{"norm_num" or "ring"}"#,
         r#"sorry"#,
         r#"by simp [add_comm]"#,
     ];
-    assert!(!bad_responses.is_empty());
+    for response in bad_responses {
+        assert!(serde_json::from_str::<tpt_syntaxis_core::CompassAdvice>(response).is_err());
+    }
 }
 
 #[test]

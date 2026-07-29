@@ -1,5 +1,6 @@
 mod data_store;
 mod handlers;
+mod models;
 mod search_controller;
 mod security;
 mod templates;
@@ -14,7 +15,8 @@ use tpt_syntaxis_core::Config;
 use tracing_subscriber::EnvFilter;
 
 use crate::data_store::DataStore;
-use crate::handlers::AppState;
+use crate::handlers::{AppState, AppStateInner};
+use crate::models::{ModelCatalog, ModelStore};
 use crate::search_controller::SearchController;
 use crate::security::ApiKeyStore;
 
@@ -36,10 +38,19 @@ async fn main() -> Result<()> {
     let store = DataStore::new(data_dir);
     let api_key = ApiKeyStore::new(data_dir);
     let search = SearchController::new();
-    let state: AppState = Arc::new((store, api_key, search, config));
+    let models = ModelStore::new(data_dir);
+    let catalog = ModelCatalog::new();
+    let state: AppState = Arc::new(AppStateInner {
+        store,
+        api_key,
+        search,
+        config,
+        models,
+        catalog,
+    });
 
-    let host = &state.3.dashboard.host.clone();
-    let port = state.3.dashboard.port;
+    let host = &state.config.dashboard.host.clone();
+    let port = state.config.dashboard.port;
 
     let app = Router::new()
         // Pages
@@ -48,6 +59,7 @@ async fn main() -> Result<()> {
         .route("/theorems/:id", get(handlers::theorem_detail))
         .route("/discover", get(handlers::discover_goals))
         .route("/sorry-hunt", get(handlers::sorry_hunt))
+        .route("/sorry-hunt/fix", post(handlers::fix_sorry))
         .route("/settings", get(handlers::settings_page))
         .route("/coverage", get(handlers::coverage))
         .route("/stats", get(handlers::stats))
@@ -56,6 +68,8 @@ async fn main() -> Result<()> {
         .route("/theorems/:id/reject", post(handlers::reject_theorem))
         .route("/theorems/:id/flag", post(handlers::flag_for_submission))
         .route("/settings/api-key", post(handlers::update_api_key))
+        .route("/settings/models/search", get(handlers::search_models))
+        .route("/settings/models/select", post(handlers::select_model))
         // Search control
         .route("/search/start", post(handlers::start_search))
         .route("/search/stop", post(handlers::stop_search))

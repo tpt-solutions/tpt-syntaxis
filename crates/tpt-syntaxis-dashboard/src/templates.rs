@@ -1,8 +1,16 @@
 use crate::data_store::SearchProgress;
 use crate::handlers::{DashboardStats, Theorem};
 
-/// (goal, description, difficulty)
-type Goal = (&'static str, &'static str, &'static str);
+/// (goal, description, difficulty, provable by today's symbolic backend)
+///
+/// `provable_symbolic` is not a difficulty rating — it's a factual claim about
+/// `SymbolicBackend::suggest_from_simp` (`tpt-syntaxis-core/src/backend.rs`),
+/// which only ever suggests a fixed list of ~20 simp-lemma names matched by
+/// substring against the goal text, plus `norm_num`/`ring`/`omega`/`linarith`/
+/// `aesop` as fallbacks. Only goals closable by that narrow set should be
+/// marked `true` — everything else will reliably fail real Lean kernel
+/// verification in symbolic mode regardless of how "easy" it looks to a human.
+type Goal = (&'static str, &'static str, &'static str, bool);
 /// (category name, goals)
 type GoalCategory = (&'static str, &'static [Goal]);
 
@@ -17,65 +25,72 @@ type GoalCategory = (&'static str, &'static [Goal]);
 /// to even elaborate, regardless of what the search backend does.
 pub(crate) const GOAL_CATEGORIES: &[GoalCategory] = &[
     ("Arithmetic & Algebra", &[
-        ("1 + 1 = 2", "Basic arithmetic", "easy"),
-        ("∀ a b : ℕ, a + b = b + a", "Commutativity of addition", "easy"),
-        ("∀ a b c : ℕ, a * (b + c) = a * b + a * c", "Distributive property", "easy"),
-        ("∀ a b : ℤ, (a + b) ^ 2 = a ^ 2 + 2 * a * b + b ^ 2", "Binomial square", "easy"),
-        ("∀ a : ℤ, a - a = 0", "Additive inverse", "easy"),
-        ("∀ a : ℕ, a * 0 = 0", "Multiplication by zero", "easy"),
-        ("∀ a b : ℤ, (a + b) * (a - b) = a ^ 2 - b ^ 2", "Difference of squares", "medium"),
-        ("∀ a b : ℤ, a ^ 2 - b ^ 2 = (a - b) * (a + b)", "Difference of squares (alt)", "medium"),
+        ("1 + 1 = 2", "Basic arithmetic", "easy", true),
+        ("∀ a b : ℕ, a + b = b + a", "Commutativity of addition", "easy", true),
+        ("∀ a b c : ℕ, a * (b + c) = a * b + a * c", "Distributive property", "easy", true),
+        ("∀ a b : ℤ, (a + b) ^ 2 = a ^ 2 + 2 * a * b + b ^ 2", "Binomial square", "easy", true),
+        ("∀ a : ℤ, a - a = 0", "Additive inverse", "easy", true),
+        ("∀ a : ℕ, a * 0 = 0", "Multiplication by zero", "easy", true),
+        ("∀ a b : ℤ, (a + b) * (a - b) = a ^ 2 - b ^ 2", "Difference of squares", "medium", true),
+        ("∀ a b : ℤ, a ^ 2 - b ^ 2 = (a - b) * (a + b)", "Difference of squares (alt)", "medium", true),
     ]),
     ("Number Theory", &[
-        ("Nat.Prime 7", "Prime check", "easy"),
-        ("∀ n : ℕ, n ∣ n", "Reflexivity of divisibility", "easy"),
-        ("∀ a b : ℕ, Nat.gcd a b ∣ a ∧ Nat.gcd a b ∣ b", "GCD properties", "medium"),
-        ("∀ p : ℕ, Nat.Prime p → ∃ q : ℕ, Nat.Prime q ∧ p < q", "Infinitude of primes", "hard"),
-        ("∀ n : ℕ, n ^ 2 % 3 = 0 ∨ n ^ 2 % 3 = 1", "Quadratic residues mod 3", "medium"),
-        ("Nat.Prime 2", "2 is prime", "easy"),
-        ("∀ a b : ℕ, Nat.gcd a b = Nat.gcd b a", "GCD commutativity", "medium"),
-        ("∀ n : ℕ, n > 1 → ∃ p : ℕ, Nat.Prime p ∧ p ∣ n", "Every number has prime factor", "hard"),
+        ("Nat.Prime 7", "Prime check", "easy", false),
+        ("∀ n : ℕ, n ∣ n", "Reflexivity of divisibility", "easy", false),
+        ("∀ a b : ℕ, Nat.gcd a b ∣ a ∧ Nat.gcd a b ∣ b", "GCD properties", "medium", false),
+        ("∀ p : ℕ, Nat.Prime p → ∃ q : ℕ, Nat.Prime q ∧ p < q", "Infinitude of primes", "hard", false),
+        ("∀ n : ℕ, n ^ 2 % 3 = 0 ∨ n ^ 2 % 3 = 1", "Quadratic residues mod 3", "medium", false),
+        ("Nat.Prime 2", "2 is prime", "easy", false),
+        ("∀ a b : ℕ, Nat.gcd a b = Nat.gcd b a", "GCD commutativity", "medium", false),
+        ("∀ n : ℕ, n > 1 → ∃ p : ℕ, Nat.Prime p ∧ p ∣ n", "Every number has prime factor", "hard", false),
     ]),
     ("Linear Algebra", &[
-        ("∀ (n : Type) [Fintype n] [DecidableEq n] (A : Matrix n n ℝ), A.det = A.transpose.det", "Determinant transpose", "medium"),
-        ("∀ (n : Type) [Fintype n] [DecidableEq n] (A B : Matrix n n ℝ), (A * B).det = A.det * B.det", "Determinant multiplicative", "medium"),
-        ("∀ (n : Type) [Fintype n] [DecidableEq n] (A : Matrix n n ℝ), Aᵀ * A = 1 → A.det = 1 ∨ A.det = -1", "Orthogonal matrix determinant", "hard"),
-        ("∀ (n : Type) [Fintype n] [DecidableEq n] (A : Matrix n n ℝ), A.det ≠ 0 ↔ IsUnit A.det", "Invertible iff det is unit", "medium"),
+        ("∀ (n : Type) [Fintype n] [DecidableEq n] (A : Matrix n n ℝ), A.det = A.transpose.det", "Determinant transpose", "medium", false),
+        ("∀ (n : Type) [Fintype n] [DecidableEq n] (A B : Matrix n n ℝ), (A * B).det = A.det * B.det", "Determinant multiplicative", "medium", false),
+        ("∀ (n : Type) [Fintype n] [DecidableEq n] (A : Matrix n n ℝ), Aᵀ * A = 1 → A.det = 1 ∨ A.det = -1", "Orthogonal matrix determinant", "hard", false),
+        ("∀ (n : Type) [Fintype n] [DecidableEq n] (A : Matrix n n ℝ), A.det ≠ 0 ↔ IsUnit A.det", "Invertible iff det is unit", "medium", false),
     ]),
     ("Analysis", &[
-        ("ContinuousOn (fun x : ℝ => x ^ 2) (Set.Icc 0 1)", "Continuity of x²", "easy"),
-        ("∀ x : ℝ, HasDerivAt (fun y : ℝ => y ^ 2) (2 * x) x", "Derivative of x²", "easy"),
-        ("∑' n : ℕ, (1 / 2 : ℝ) ^ n = 2", "Geometric series sum", "medium"),
-        ("ContinuousOn (fun x : ℝ => Real.exp x) Set.univ", "Continuity of exp", "medium"),
-        ("∀ x : ℝ, HasDerivAt (fun y : ℝ => Real.sin y) (Real.cos x) x", "Derivative of sin", "medium"),
+        ("ContinuousOn (fun x : ℝ => x ^ 2) (Set.Icc 0 1)", "Continuity of x²", "easy", false),
+        ("∀ x : ℝ, HasDerivAt (fun y : ℝ => y ^ 2) (2 * x) x", "Derivative of x²", "easy", false),
+        ("∑' n : ℕ, (1 / 2 : ℝ) ^ n = 2", "Geometric series sum", "medium", false),
+        ("ContinuousOn (fun x : ℝ => Real.exp x) Set.univ", "Continuity of exp", "medium", false),
+        ("∀ x : ℝ, HasDerivAt (fun y : ℝ => Real.sin y) (Real.cos x) x", "Derivative of sin", "medium", false),
     ]),
     ("Open Problems (Hard)", &[
-        ("∃ p : ℕ, Nat.Prime p ∧ Nat.Prime (p + 2) ∧ p > 10^6", "Twin primes > 1M", "open"),
-        ("∃ a b c n : ℕ, n > 2 ∧ a > 0 ∧ b > 0 ∧ c > 0 ∧ a ^ n + b ^ n = c ^ n", "Fermat's Last Theorem (counterexample)", "open"),
-        ("∀ n : ℕ, ∃ p : ℕ, Nat.Prime p ∧ p > n", "Euclid's theorem (infinite primes)", "hard"),
-        ("∃ p : ℕ, Nat.Prime p ∧ Nat.Prime (p + 2)", "Twin prime conjecture", "open"),
-        ("∀ n : ℕ, ∃ p : ℕ, Nat.Prime p ∧ p > n ∧ p < 2 * n", "Bertrand's postulate", "hard"),
+        ("∃ p : ℕ, Nat.Prime p ∧ Nat.Prime (p + 2) ∧ p > 10^6", "Twin primes > 1M", "open", false),
+        ("∃ a b c n : ℕ, n > 2 ∧ a > 0 ∧ b > 0 ∧ c > 0 ∧ a ^ n + b ^ n = c ^ n", "Fermat's Last Theorem (counterexample)", "open", false),
+        ("∀ n : ℕ, ∃ p : ℕ, Nat.Prime p ∧ p > n", "Euclid's theorem (infinite primes)", "hard", false),
+        ("∃ p : ℕ, Nat.Prime p ∧ Nat.Prime (p + 2)", "Twin prime conjecture", "open", false),
+        ("∀ n : ℕ, ∃ p : ℕ, Nat.Prime p ∧ p > n ∧ p < 2 * n", "Bertrand's postulate", "hard", false),
     ]),
     ("Lean/Mathlib Lemmas", &[
-        ("∀ a b : ℕ, a + b = b + a", "Addition commutativity", "easy"),
-        ("∀ a b c : ℕ, a * b * c = a * (b * c)", "Multiplication associativity", "easy"),
-        ("∀ (l : List ℕ), l.reverse.reverse = l", "Double reverse", "easy"),
-        ("∀ (s t : Finset ℕ), (s ∪ t).card + (s ∩ t).card = s.card + t.card", "Inclusion-exclusion", "medium"),
-        ("∀ (v : ℝ), v ≠ 0 → LinearIndependent ℝ (fun _ : Fin 1 => v)", "Linear independence", "medium"),
-        ("∀ (s t : Set ℕ), s = t ↔ ∀ x, x ∈ s ↔ x ∈ t", "Set extensionality", "easy"),
-        ("∀ (f g : ℕ → ℕ), f = g ↔ ∀ x, f x = g x", "Function extensionality", "easy"),
+        ("∀ a b : ℕ, a + b = b + a", "Addition commutativity", "easy", true),
+        ("∀ a b c : ℕ, a * b * c = a * (b * c)", "Multiplication associativity", "easy", true),
+        ("∀ (l : List ℕ), l.reverse.reverse = l", "Double reverse", "easy", false),
+        ("∀ (s t : Finset ℕ), (s ∪ t).card + (s ∩ t).card = s.card + t.card", "Inclusion-exclusion", "medium", false),
+        ("∀ (v : ℝ), v ≠ 0 → LinearIndependent ℝ (fun _ : Fin 1 => v)", "Linear independence", "medium", false),
+        ("∀ (s t : Set ℕ), s = t ↔ ∀ x, x ∈ s ↔ x ∈ t", "Set extensionality", "easy", false),
+        ("∀ (f g : ℕ → ℕ), f = g ↔ ∀ x, f x = g x", "Function extensionality", "easy", false),
     ]),
     ("Topology", &[
-        ("IsOpen (Set.Ioo (0 : ℝ) 1)", "Open interval is open", "easy"),
-        ("IsClosed (Set.Icc (0 : ℝ) 1)", "Closed interval is closed", "easy"),
-        ("ContinuousOn (fun x : ℝ => x) Set.univ", "Identity is continuous", "easy"),
+        ("IsOpen (Set.Ioo (0 : ℝ) 1)", "Open interval is open", "easy", false),
+        ("IsClosed (Set.Icc (0 : ℝ) 1)", "Closed interval is closed", "easy", false),
+        ("ContinuousOn (fun x : ℝ => x) Set.univ", "Identity is continuous", "easy", false),
     ]),
     ("Set Theory", &[
-        ("∀ A B : Set ℕ, A ∪ B = B ∪ A", "Union commutativity", "easy"),
-        ("∀ A B : Set ℕ, A ∩ B = B ∩ A", "Intersection commutativity", "easy"),
-        ("∀ A B C : Set ℕ, A ⊆ B → B ⊆ C → A ⊆ C", "Subset transitivity", "easy"),
+        ("∀ A B : Set ℕ, A ∪ B = B ∪ A", "Union commutativity", "easy", false),
+        ("∀ A B : Set ℕ, A ∩ B = B ∩ A", "Intersection commutativity", "easy", false),
+        ("∀ A B C : Set ℕ, A ⊆ B → B ⊆ C → A ⊆ C", "Subset transitivity", "easy", false),
     ]),
 ];
+
+/// True if a category has at least one goal `provable_symbolic` today — used
+/// to decide whether `/discover` should warn that symbolic mode won't get you
+/// far in that category.
+fn category_is_symbolic_friendly(goals: &[Goal]) -> bool {
+    goals.iter().any(|&(_, _, _, provable)| provable)
+}
 
 pub fn index_page(
     theorems: &[Theorem],
@@ -229,7 +244,7 @@ fn quick_pick_buttons() -> String {
             r#"<div class="category-header">{}</div>"#,
             category
         ));
-        for &(goal, desc, _difficulty) in goals.iter() {
+        for &(goal, desc, _difficulty, _provable) in goals.iter() {
             buttons.push_str(&format!(
                 r#"<span class="quick-pick" onclick="document.querySelector('input[name=goal]').value='{}'; document.querySelector('input[name=goal]').focus();" title="{}">{}</span>"#,
                 goal, desc, goal
@@ -459,13 +474,13 @@ pub fn render_search_panel(
             0
         };
         format!(
-            r#"<div id="progress-panel" hx-get="/progress/fragment" hx-trigger="every 2s" hx-swap="outerHTML" style="background:#1e293b;border-radius:8px;padding:1rem;margin-bottom:1.5rem;border-left:4px solid #38bdf8">
+            r##"<div id="progress-panel" hx-get="/progress/fragment" hx-trigger="every 2s" hx-swap="outerHTML" style="background:#1e293b;border-radius:8px;padding:1rem;margin-bottom:1.5rem;border-left:4px solid #38bdf8">
 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
 <div>
 <span style="color:#38bdf8;font-weight:bold">Search Running</span>
 <span style="color:#94a3b8;margin-left:0.5rem">{} mode</span>
 </div>
-<form method="post" action="/search/stop" style="display:inline">
+<form method="post" action="/search/stop" hx-post="/search/stop" hx-target="#progress-panel" hx-swap="outerHTML" style="display:inline">
 <button type="submit" class="btn" style="background:#dc2626;color:white;padding:0.3rem 0.8rem;font-size:0.8rem">Stop</button>
 </form>
 </div>
@@ -476,27 +491,27 @@ pub fn render_search_panel(
 <div><span style="color:#94a3b8">Iterations</span><br><b>{}</b>/<b>{}</b></div>
 <div><span style="color:#94a3b8">Explored</span><br><b>{}</b></div>
 <div><span style="color:#94a3b8">Pruned</span><br><b>{}</b></div>
-<div><span style="color:#94a3b8">Discoveries</span><br><b style="color:#4ade80">{}</b></div>
+<div><span style="color:#94a3b8">New discoveries</span><br><b style="color:#4ade80">{}</b></div>
 </div>
-</div>"#,
+</div>"##,
             progress.mode,
             pct,
             progress.iterations,
             progress.max_iterations,
             progress.states_explored,
             progress.branches_pruned,
-            progress.discoveries,
+            progress.new_discoveries,
         )
     } else if progress.iterations > 0 {
-        let result_color = if progress.discoveries > 0 {
+        let result_color = if progress.new_discoveries > 0 {
             "#4ade80"
         } else {
             "#94a3b8"
         };
-        let result_text = if progress.discoveries > 0 {
-            format!("{} discoveries found", progress.discoveries)
+        let result_text = if progress.new_discoveries > 0 {
+            format!("{} new discoveries found", progress.new_discoveries)
         } else {
-            "No discoveries this run".to_string()
+            "No new discoveries this run".to_string()
         };
         let sym_selected = if progress.mode == "symbolic" {
             "selected"
@@ -516,7 +531,7 @@ pub fn render_search_panel(
 
         let mut datalist_options = String::new();
         for (_, goals) in GOAL_CATEGORIES {
-            for &(goal, desc, _difficulty) in goals.iter() {
+            for &(goal, desc, _difficulty, _provable) in goals.iter() {
                 datalist_options.push_str(&format!(
                     r#"<option value="{}" data-label="{}">{}</option>"#,
                     goal, desc, goal
@@ -525,7 +540,7 @@ pub fn render_search_panel(
         }
 
         format!(
-            r#"<div id="progress-panel" style="background:#1e293b;border-radius:8px;padding:1rem;margin-bottom:1.5rem;border-left:4px solid #475569">
+            r##"<div id="progress-panel" style="background:#1e293b;border-radius:8px;padding:1rem;margin-bottom:1.5rem;border-left:4px solid #475569">
 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
 <div>
 <span style="color:#94a3b8;font-weight:bold">Search Complete</span>
@@ -541,7 +556,7 @@ pub fn render_search_panel(
 </div>
 </div>
 <div style="margin-top:1rem;padding-top:1rem;border-top:1px solid #334155">
-<form method="post" action="/search/start" style="display:flex;flex-wrap:wrap;align-items:end;gap:0.75rem">
+<form method="post" action="/search/start" hx-post="/search/start" hx-target="#progress-panel" hx-swap="outerHTML" style="display:flex;flex-wrap:wrap;align-items:end;gap:0.75rem">
 <div style="flex:1;min-width:300px">
 <label style="color:#94a3b8;font-size:0.85rem;display:block;margin-bottom:0.25rem">Goal to prove</label>
 <input type="text" name="goal" list="goal-suggestions" value="{goal_value}" placeholder="e.g. Nat.prime 7, Nat.add_comm a b" required style="width:100%;padding:0.4rem;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;font-family:monospace;font-size:0.85rem">
@@ -562,10 +577,10 @@ pub fn render_search_panel(
 </div>
 <button type="submit" class="btn" style="background:#38bdf8;color:#0f172a;padding:0.4rem 1rem;height:fit-content">Start Search</button>
 </form>
-<form method="post" action="/search/random" style="margin-top:0.5rem">
+<form method="post" action="/search/random" hx-post="/search/random" hx-target="#progress-panel" hx-swap="outerHTML" style="margin-top:0.5rem">
 <button type="submit" class="btn" style="background:#a855f7;color:#fff;padding:0.4rem 1rem" title="Not sure what to search for? Let it pick a goal for you.">🎲 Surprise Me</button>
 </form>
-</div>"#,
+</div>"##,
             progress.mode,
             result_color,
             result_text,
@@ -599,7 +614,7 @@ pub fn render_search_panel(
 
         let mut datalist_options = String::new();
         for (_, goals) in GOAL_CATEGORIES {
-            for &(goal, desc, _difficulty) in goals.iter() {
+            for &(goal, desc, _difficulty, _provable) in goals.iter() {
                 datalist_options.push_str(&format!(
                     r#"<option value="{}" data-label="{}">{}</option>"#,
                     goal, desc, goal
@@ -608,11 +623,11 @@ pub fn render_search_panel(
         }
 
         format!(
-            r#"<div id="progress-panel" style="background:#1e293b;border-radius:8px;padding:1rem;margin-bottom:1.5rem;border-left:4px solid #475569">
+            r##"<div id="progress-panel" style="background:#1e293b;border-radius:8px;padding:1rem;margin-bottom:1.5rem;border-left:4px solid #475569">
 <div style="display:flex;justify-content:space-between;align-items:center">
 <span style="color:#94a3b8">Search idle — 0 discoveries found</span>
 </div>
-<form method="post" action="/search/start" style="display:flex;flex-wrap:wrap;align-items:end;gap:0.75rem;margin-top:0.75rem">
+<form method="post" action="/search/start" hx-post="/search/start" hx-target="#progress-panel" hx-swap="outerHTML" style="display:flex;flex-wrap:wrap;align-items:end;gap:0.75rem;margin-top:0.75rem">
 <div style="flex:1;min-width:300px">
 <label style="color:#94a3b8;font-size:0.85rem;display:block;margin-bottom:0.25rem">Goal to prove</label>
 <input type="text" name="goal" list="goal-suggestions" value="{goal_value}" placeholder="e.g. Nat.prime 7, Nat.add_comm a b" required style="width:100%;padding:0.4rem;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;font-family:monospace;font-size:0.85rem">
@@ -633,11 +648,11 @@ pub fn render_search_panel(
 </div>
 <button type="submit" class="btn" style="background:#38bdf8;color:#0f172a;padding:0.4rem 1rem;height:fit-content">Start Search</button>
 </form>
-<form method="post" action="/search/random" style="margin-top:0.5rem">
+<form method="post" action="/search/random" hx-post="/search/random" hx-target="#progress-panel" hx-swap="outerHTML" style="margin-top:0.5rem">
 <button type="submit" class="btn" style="background:#a855f7;color:#fff;padding:0.4rem 1rem" title="Not sure what to search for? Let it pick a goal for you.">🎲 Surprise Me</button>
 </form>
 {}
-</div>"#,
+</div>"##,
             datalist_options,
             quick_pick_buttons(),
             ai_warning,
@@ -645,7 +660,89 @@ pub fn render_search_panel(
     }
 }
 
-pub fn settings_page(key_masked: &str, key_configured: bool) -> String {
+/// Renders the search/filter widget + current selection for a single model
+/// role ("conjecture", "tactic", or "compass") on the settings page. Reused
+/// by `settings_page` for the initial render.
+fn model_role_block(role: &str, label: &str, current_model: &str) -> String {
+    let q_id = format!("q-{role}");
+    let free_id = format!("free-{role}");
+    let results_id = format!("model-results-{role}");
+
+    format!(
+        r##"<div style="margin-bottom:1.25rem;padding-bottom:1.25rem;border-bottom:1px solid #334155">
+<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:0.4rem">
+<label style="color:#94a3b8;font-size:0.85rem">{label}</label>
+<span style="font-family:monospace;font-size:0.8rem;color:#38bdf8">{current_model}</span>
+</div>
+<div style="display:flex;gap:0.5rem;margin-bottom:0.5rem">
+<input type="text" id="{q_id}" name="q" placeholder="Search OpenRouter models (e.g. gpt-4, gemini, llama)..."
+    hx-get="/settings/models/search?role={role}" hx-trigger="keyup changed delay:300ms, load"
+    hx-target="#{results_id}" hx-include="#{free_id}"
+    style="flex:1;padding:0.4rem;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;font-family:monospace;font-size:0.8rem">
+<label style="display:flex;align-items:center;gap:0.3rem;white-space:nowrap;font-size:0.8rem;color:#94a3b8">
+<input type="checkbox" id="{free_id}" name="free_only" value="true"
+    hx-get="/settings/models/search?role={role}" hx-trigger="change"
+    hx-target="#{results_id}" hx-include="#{q_id}">
+Free only
+</label>
+</div>
+<div id="{results_id}" style="max-height:220px;overflow-y:auto;background:#0f172a;border-radius:4px">Loading models…</div>
+</div>"##
+    )
+}
+
+/// Renders the htmx fragment of model search results for a role, each with
+/// a "Use" form that posts back the selection.
+pub fn model_search_results(role: &str, models: &[&crate::models::ModelInfo]) -> String {
+    if models.is_empty() {
+        return r#"<div style="padding:0.75rem;color:#94a3b8;font-size:0.8rem">No matching models.</div>"#.to_string();
+    }
+
+    models
+        .iter()
+        .map(|m| {
+            let price = if m.is_free() {
+                r#"<span style="color:#4ade80">free</span>"#.to_string()
+            } else {
+                format!(
+                    "<span style=\"color:#94a3b8\">${}/1M in · ${}/1M out</span>",
+                    format_price_per_million(&m.pricing.prompt),
+                    format_price_per_million(&m.pricing.completion),
+                )
+            };
+            format!(
+                r#"<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.5rem;border-bottom:1px solid #1e293b">
+<div style="min-width:0">
+<div style="font-family:monospace;font-size:0.8rem;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{id}</div>
+<div style="font-size:0.75rem">{price}</div>
+</div>
+<form method="post" action="/settings/models/select" style="flex-shrink:0">
+<input type="hidden" name="role" value="{role}">
+<input type="hidden" name="model_id" value="{id}">
+<button type="submit" style="padding:0.3rem 0.7rem;background:#38bdf8;color:#0f172a;border:none;border-radius:4px;font-weight:bold;font-size:0.75rem;cursor:pointer">Use</button>
+</form>
+</div>"#,
+                id = m.id,
+                price = price,
+                role = role,
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn format_price_per_million(per_token: &str) -> String {
+    match per_token.parse::<f64>() {
+        Ok(p) => format!("{:.2}", p * 1_000_000.0),
+        Err(_) => "?".to_string(),
+    }
+}
+
+pub fn settings_page(
+    key_masked: &str,
+    key_configured: bool,
+    models: &tpt_syntaxis_core::OpenRouterConfig,
+) -> String {
     let status = if key_configured {
         r#"<span style="color:#4ade80">✓ Configured</span>"#
     } else {
@@ -655,10 +752,11 @@ pub fn settings_page(key_masked: &str, key_configured: bool) -> String {
     format!(
         r#"<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><title>Settings — TPT Syntaxis</title>
+<script src="https://unpkg.com/htmx.org@1.9.10"></script>
 <style>
 *{{margin:0;padding:0;box-sizing:border-box}}
 body{{font-family:sans-serif;background:#0f172a;color:#e2e8f0}}
-.c{{max-width:600px;margin:0 auto;padding:2rem}}
+.c{{max-width:700px;margin:0 auto;padding:2rem}}
 h1{{color:#38bdf8;margin-bottom:1.5rem}}
 .card{{background:#1e293b;padding:1.5rem;border-radius:8px;margin-bottom:1rem}}
 label{{display:block;color:#94a3b8;margin-bottom:0.25rem;font-size:0.85rem}}
@@ -673,8 +771,8 @@ a{{color:#38bdf8;text-decoration:none}}
 
 <div class="card">
 <h3 style="margin-bottom:1rem">OpenRouter API Key</h3>
-<p style="margin-bottom:0.75rem">Status: {}</p>
-<p style="color:#94a3b8;font-size:0.85rem;margin-bottom:0.75rem">Current key: <code>{}</code></p>
+<p style="margin-bottom:0.75rem">Status: {status}</p>
+<p style="color:#94a3b8;font-size:0.85rem;margin-bottom:0.75rem">Current key: <code>{key_masked}</code></p>
 <form method="post" action="/settings/api-key">
 <label for="api_key">New API Key</label>
 <input type="password" id="api_key" name="api_key" placeholder="sk-or-v1-..." autocomplete="off">
@@ -688,8 +786,32 @@ a{{color:#38bdf8;text-decoration:none}}
 <p style="color:#94a3b8;font-size:0.85rem">You can also set <code>OPENROUTER_API_KEY</code> as an environment variable. Env var takes priority over the file.</p>
 </div>
 
+<div class="card">
+<h3 style="margin-bottom:1rem">AI Models</h3>
+<p style="color:#94a3b8;font-size:0.85rem;margin-bottom:1rem">Pick which OpenRouter model handles each role. Search by name, or filter to free models only. Selections are saved locally in <code>data/models.json</code> and override <code>config.toml</code> immediately — no restart needed.</p>
+{conjecture_block}
+{tactic_block}
+{compass_block}
+</div>
+
 </div></body></html>"#,
-        status, key_masked
+        status = status,
+        key_masked = key_masked,
+        conjecture_block = model_role_block(
+            "conjecture",
+            "Conjecture model (AI Compass proposes conjectures)",
+            &models.conjecture_model
+        ),
+        tactic_block = model_role_block(
+            "tactic",
+            "Tactic model (tactic suggestions during proof search)",
+            &models.tactic_model
+        ),
+        compass_block = model_role_block(
+            "compass",
+            "Compass model (guides hybrid-mode MCTS search)",
+            &models.compass_model
+        ),
     )
 }
 
@@ -727,10 +849,10 @@ pub fn discover_goals_page() -> String {
     let mut categories_html = String::new();
 
     for (category, goals) in GOAL_CATEGORIES {
-        let easy = goals.iter().filter(|(_, _, d)| *d == "easy").count();
-        let medium = goals.iter().filter(|(_, _, d)| *d == "medium").count();
-        let hard = goals.iter().filter(|(_, _, d)| *d == "hard").count();
-        let open = goals.iter().filter(|(_, _, d)| *d == "open").count();
+        let easy = goals.iter().filter(|(_, _, d, _)| *d == "easy").count();
+        let medium = goals.iter().filter(|(_, _, d, _)| *d == "medium").count();
+        let hard = goals.iter().filter(|(_, _, d, _)| *d == "hard").count();
+        let open = goals.iter().filter(|(_, _, d, _)| *d == "open").count();
 
         let mut breakdown = String::new();
         if easy > 0 {
@@ -746,10 +868,17 @@ pub fn discover_goals_page() -> String {
             breakdown.push_str(&format!(r#"<span class="mini-badge" style="background:#4c1d95;color:#d8b4fe">{} open</span>"#, open));
         }
 
+        let symbolic_notice = if category_is_symbolic_friendly(goals) {
+            String::new()
+        } else {
+            r#"<div style="color:#94a3b8;font-size:0.75rem;margin-top:0.5rem">🧪 needs hybrid/AI mode for realistic results — symbolic mode will likely find nothing here</div>"#.to_string()
+        };
+
         categories_html.push_str(&format!(
             r#"<div class="category-card">
     <h2 class="category-title">{category}</h2>
     <div class="category-breakdown">{breakdown}</div>
+    {symbolic_notice}
     <form method="post" action="/search/random">
         <input type="hidden" name="category" value="{category}">
         <button type="submit" class="btn" style="background:#38bdf8;color:#0f172a;padding:0.5rem 1rem;margin-top:0.75rem">Search this category →</button>
@@ -757,6 +886,7 @@ pub fn discover_goals_page() -> String {
 </div>"#,
             category = category,
             breakdown = breakdown,
+            symbolic_notice = symbolic_notice,
         ));
     }
 
@@ -834,25 +964,34 @@ nav a:hover{{color:#38bdf8;text-decoration:none}}
         GOAL_CATEGORIES.iter().map(|(_, g)| g.len()).sum::<usize>(),
         GOAL_CATEGORIES
             .iter()
-            .map(|(_, g)| g.iter().filter(|(_, _, d)| *d == "easy").count())
+            .map(|(_, g)| g.iter().filter(|(_, _, d, _)| *d == "easy").count())
             .sum::<usize>(),
         GOAL_CATEGORIES
             .iter()
-            .map(|(_, g)| g.iter().filter(|(_, _, d)| *d == "medium").count())
+            .map(|(_, g)| g.iter().filter(|(_, _, d, _)| *d == "medium").count())
             .sum::<usize>(),
         GOAL_CATEGORIES
             .iter()
-            .map(|(_, g)| g.iter().filter(|(_, _, d)| *d == "hard").count())
+            .map(|(_, g)| g.iter().filter(|(_, _, d, _)| *d == "hard").count())
             .sum::<usize>(),
         GOAL_CATEGORIES
             .iter()
-            .map(|(_, g)| g.iter().filter(|(_, _, d)| *d == "open").count())
+            .map(|(_, g)| g.iter().filter(|(_, _, d, _)| *d == "open").count())
             .sum::<usize>(),
         categories_html
     )
 }
 
 /// Sorry Hunt page - displays all sorries found in the Lean codebase
+/// Rendered by both `/sorry-hunt/fix`'s response and (implicitly) the empty
+/// per-row placeholder — a single source of truth for the pass/fail message
+/// shape so the two never drift apart.
+pub fn sorry_fix_result(success: bool, message: &str) -> String {
+    let color = if success { "#4ade80" } else { "#f87171" };
+    let icon = if success { "✓" } else { "✗" };
+    format!(r#"<span style="color:{color}">{icon} {message}</span>"#)
+}
+
 pub fn sorry_hunt_page(sorries: &[tpt_syntaxis_extract::sorry_scanner::SorryEntry]) -> String {
     let mut rows_html = String::new();
 
@@ -871,6 +1010,22 @@ pub fn sorry_hunt_page(sorries: &[tpt_syntaxis_extract::sorry_scanner::SorryEntr
             .chars()
             .take(80)
             .collect::<String>();
+        let result_id = format!("sorry-result-{idx}");
+        let fix_action = if sorry.goal.is_some() {
+            format!(
+                r##"<form hx-post="/sorry-hunt/fix" hx-target="#{result_id}" hx-swap="innerHTML" style="display:inline" onclick="event.stopPropagation()">
+    <input type="hidden" name="file" value="{file}">
+    <input type="hidden" name="line" value="{line}">
+    <button type="submit" class="btn btn-primary" style="font-size:0.75rem;padding:0.3rem 0.6rem">Fix this sorry</button>
+</form>
+<div id="{result_id}" style="margin-top:0.25rem;font-size:0.75rem;color:#94a3b8"></div>"##,
+                file = sorry.file_path.replace('"', "&quot;"),
+                line = sorry.line_number,
+                result_id = result_id,
+            )
+        } else {
+            r#"<span style="font-size:0.75rem;color:#64748b" title="Signature shape not supported for auto-isolation yet">— unsupported signature —</span>"#.to_string()
+        };
 
         rows_html.push_str(&format!(
             r#"<tr onclick="selectSorry('{}')" style="cursor:pointer">
@@ -878,12 +1033,14 @@ pub fn sorry_hunt_page(sorries: &[tpt_syntaxis_extract::sorry_scanner::SorryEntr
     <td style="padding:0.5rem;border-bottom:1px solid #334155">{}</td>
     <td style="padding:0.5rem;border-bottom:1px solid #334155;font-family:monospace;font-size:0.8rem">{}</td>
     <td style="padding:0.5rem;border-bottom:1px solid #334155;font-family:monospace;font-size:0.75rem;color:#94a3b8;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{}</td>
+    <td style="padding:0.5rem;border-bottom:1px solid #334155">{}</td>
 </tr>"#,
             sorry.theorem_statement.replace("'", "\\'"),
             idx + 1,
             file_name,
             theorem_name,
-            statement_preview
+            statement_preview,
+            fix_action
         ));
     }
 
@@ -1023,6 +1180,7 @@ function clearSelection() {{
                 <th>File</th>
                 <th>Theorem</th>
                 <th>Statement Preview</th>
+                <th>Action</th>
             </tr>
         </thead>
         <tbody>

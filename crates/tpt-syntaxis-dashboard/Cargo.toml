@@ -19,6 +19,7 @@ path = "src/main.rs"
 
 [dependencies]
 tpt-syntaxis-core = { path = "../tpt-syntaxis-core", version = "0.1.0" }
+tpt-syntaxis-bridge = { path = "../tpt-syntaxis-bridge", version = "0.1.0" }
 tpt-syntaxis-minimize = { path = "../tpt-syntaxis-minimize", version = "0.1.0" }
 tpt-syntaxis-profile = { path = "../tpt-syntaxis-profile", version = "0.1.0" }
 tpt-syntaxis-viz = { path = "../tpt-syntaxis-viz", version = "0.1.0" }
@@ -32,3 +33,4 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 anyhow = { workspace = true }
 axum = { version = "0.7", features = ["macros"] }
+reqwest = { workspace = true }

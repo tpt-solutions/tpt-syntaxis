@@ -128,8 +128,11 @@ cargo install tpt-syntaxis-cli
 tpt solve --goal "1 + 1 = 2" --mode symbolic
 tpt solve --goal "a + b = b + a" --mode hybrid
 
+# Build a searchable index of Lean source files (one-time / after Lean changes)
+tpt build-index --dir lean-src --output mathlib_index.json
+
 # Search for similar theorems
-tpt search "commutativity" --mode hybrid --top-k 5
+tpt search "commutativity" --mode hybrid --top-k 5 --file mathlib_index.json
 
 # Minimize a proof (compress verbose proofs)
 tpt minimize --file proof.lean

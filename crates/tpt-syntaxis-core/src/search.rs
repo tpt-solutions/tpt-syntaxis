@@ -1,11 +1,11 @@
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use tpt_syntaxis_bridge::LeanTacticState;
 
 use crate::backend::DiscoveryBackend;
+use crate::verify;
 
 // ── Progress Callback ──
 
@@ -49,660 +49,121 @@ pub struct SearchResult {
     pub elapsed_ms: u64,
 }
 
-// ── Configuration ──
-
-pub struct MctsConfig {
-    pub max_iterations: usize,
-    pub time_budget: Duration,
-    pub c_puct: f64,
-    pub rollout_depth: usize,
-    pub max_branches: usize,
-    pub use_transposition_table: bool,
-}
-
-impl Default for MctsConfig {
-    fn default() -> Self {
-        Self {
-            max_iterations: 10_000,
-            time_budget: Duration::from_secs(300),
-            c_puct: 1.414,
-            rollout_depth: 5,
-            max_branches: 8,
-            use_transposition_table: true,
-        }
-    }
-}
-
-// ── Search Node ──
-
-#[derive(Debug, Clone)]
-pub struct SearchNode {
-    pub state: LeanTacticState,
-    pub parent: Option<usize>,
-    pub action: Option<String>,
-    pub prior: f64,
-    pub visits: u64,
-    pub value: f64,
-    pub children: Vec<usize>,
-}
-
-impl SearchNode {
-    fn q_value(&self) -> f64 {
-        if self.visits == 0 {
-            0.0
-        } else {
-            self.value / self.visits as f64
-        }
-    }
-}
-
-// ── Transposition Table ──
-
-pub struct TranspositionTable {
-    entries: HashMap<u64, usize>,
-}
-
-impl Default for TranspositionTable {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl TranspositionTable {
-    pub fn new() -> Self {
-        Self {
-            entries: HashMap::new(),
-        }
-    }
-
-    pub fn insert(&mut self, hash: u64, node_idx: usize) {
-        self.entries.insert(hash, node_idx);
-    }
-
-    pub fn get(&self, hash: u64) -> Option<usize> {
-        self.entries.get(&hash).copied()
-    }
-
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-}
-
-// ── Production-Grade MCTS ──
-
-pub struct MctsSearch {
+/// A search that only ever reports `success` after a real Lean kernel check.
+///
+/// Earlier versions of this search simulated tactic application by pattern-
+/// matching tactic *names* (`apply_tactic_heuristic`) and treated a
+/// heuristic "goal closed" as `success`, with the real kernel check
+/// (`verify::verify_proof`) run once, separately, at the very end. That let
+/// the search report `success=true` for candidates the kernel then rejected
+/// almost every time on anything beyond bare arithmetic — the heuristic
+/// never reasoned about the goal, it just guessed. `TrialSearch` instead
+/// tries each candidate tactic script against the real kernel directly, in
+/// ranked order, and stops at the first one that actually verifies: a
+/// candidate either kernel-verifies or it doesn't, with nothing in between
+/// that could be mistaken for progress.
+pub struct TrialSearch {
     backend: Box<dyn DiscoveryBackend>,
-    config: MctsConfig,
+    max_candidates: usize,
 }
 
-impl MctsSearch {
-    pub fn new(backend: Box<dyn DiscoveryBackend>, max_iterations: usize) -> Self {
+impl TrialSearch {
+    pub fn new(backend: Box<dyn DiscoveryBackend>, max_candidates: usize) -> Self {
         Self {
             backend,
-            config: MctsConfig {
-                max_iterations,
-                ..MctsConfig::default()
-            },
+            max_candidates: max_candidates.max(1),
         }
     }
 
-    pub fn with_config(backend: Box<dyn DiscoveryBackend>, config: MctsConfig) -> Self {
-        Self { backend, config }
-    }
-
-    pub async fn search(&self, initial_state: &LeanTacticState) -> anyhow::Result<SearchResult> {
-        self.search_with_progress(initial_state, None).await
-    }
-
-    pub async fn search_with_progress(
-        &self,
-        initial_state: &LeanTacticState,
-        progress_callback: Option<ProgressCallback>,
-    ) -> anyhow::Result<SearchResult> {
-        let start = Instant::now();
-        let mut tree: Vec<SearchNode> = vec![SearchNode {
-            state: initial_state.clone(),
-            parent: None,
-            action: None,
-            prior: 1.0,
-            visits: 0,
-            value: 0.0,
-            children: vec![],
-        }];
-
-        let mut tt = if self.config.use_transposition_table {
-            Some(TranspositionTable::new())
-        } else {
-            None
-        };
-
-        // Register initial state in transposition table
-        if let Some(ref mut tt) = tt {
-            let hash = self.backend.state_hash(initial_state);
-            tt.insert(hash, 0);
-        }
-
-        let mut states_explored = 0;
-        let mut branches_pruned = 0;
-        let mut found_proof = false;
-
-        for iteration in 0..self.config.max_iterations {
-            // Check time budget
-            if start.elapsed() >= self.config.time_budget {
-                break;
+    /// Builds ranked candidate tactic scripts from the backend's tactic
+    /// suggestions. A goal still headed by a binder needs `intro` applied
+    /// before a closing tactic can even be tried against it — see
+    /// `SymbolicBackend::suggest_from_simp` — so any other suggested tactic
+    /// is combined with a leading `intro` whenever the backend offered one.
+    fn build_candidates(&self, suggestions: Vec<(String, f64)>) -> Vec<Vec<String>> {
+        let has_intro = suggestions.iter().any(|(t, _)| t == "intro");
+        let mut candidates: Vec<Vec<String>> = Vec::new();
+        for (tactic, _prior) in suggestions {
+            if tactic == "intro" {
+                continue;
             }
-
-            // ── Selection ──
-            let mut node_idx = 0;
-            loop {
-                let node = &tree[node_idx];
-                if node.children.is_empty() || node.state.is_goals_empty() {
-                    break;
-                }
-                node_idx = self.select_child_puct(&tree, node_idx);
-            }
-
-            // ── Expansion ──
-            let current_state = tree[node_idx].state.clone();
-            if !current_state.is_goals_empty() && tree[node_idx].visits > 0 {
-                let branch_count = self.progressive_branch_count(tree[node_idx].visits);
-                let suggestions = self
-                    .backend
-                    .suggest_tactics_weighted(&current_state, branch_count)
-                    .await?;
-
-                if !suggestions.is_empty() {
-                    for (tactic, prior) in suggestions {
-                        let new_state = apply_tactic_heuristic(&current_state, &tactic);
-
-                        // Transposition check
-                        if let Some(ref mut tt) = tt {
-                            let hash = self.backend.state_hash(&new_state);
-                            if let Some(_existing_idx) = tt.get(hash) {
-                                // State already in tree — skip expansion
-                                continue;
-                            }
-                            let child_idx = tree.len();
-                            tt.insert(hash, child_idx);
-
-                            tree.push(SearchNode {
-                                state: new_state,
-                                parent: Some(node_idx),
-                                action: Some(tactic),
-                                prior,
-                                visits: 0,
-                                value: 0.0,
-                                children: vec![],
-                            });
-                            tree[node_idx].children.push(child_idx);
-                        } else {
-                            let child_idx = tree.len();
-                            tree.push(SearchNode {
-                                state: new_state,
-                                parent: Some(node_idx),
-                                action: Some(tactic),
-                                prior,
-                                visits: 0,
-                                value: 0.0,
-                                children: vec![],
-                            });
-                            tree[node_idx].children.push(child_idx);
-                        }
-                    }
-                    states_explored += 1;
-                } else {
-                    branches_pruned += 1;
-                }
-            }
-
-            // ── Simulation / Rollout ──
-            let reward = if tree[node_idx].state.is_goals_empty() {
-                1.0
+            if has_intro {
+                candidates.push(vec!["intro".to_string(), tactic]);
             } else {
-                self.rollout(&tree[node_idx].state).await
-            };
-
-            if reward > 0.0 {
-                found_proof = true;
-            }
-
-            // ── Backpropagation ──
-            self.backpropagate(&mut tree, node_idx, reward);
-
-            // Report progress periodically
-            if let Some(ref cb) = progress_callback {
-                if iteration % 50 == 0 || iteration == self.config.max_iterations - 1 {
-                    let elapsed = start.elapsed();
-                    let progress = SearchProgress::new(
-                        iteration,
-                        self.config.max_iterations,
-                        states_explored,
-                        branches_pruned,
-                        elapsed.as_millis() as u64,
-                    );
-                    if let Ok(guard) = cb.lock() {
-                        if let Some(ref f) = *guard {
-                            f(&progress);
-                        }
-                    }
-                }
-            }
-
-            // Early termination: if we found a proof and have validated it enough
-            if found_proof && iteration > 100 {
-                break;
+                candidates.push(vec![tactic]);
             }
         }
-
-        let elapsed = start.elapsed();
-
-        // Final progress report
-        if let Some(ref cb) = progress_callback {
-            let progress = SearchProgress::new(
-                self.config.max_iterations,
-                self.config.max_iterations,
-                states_explored,
-                branches_pruned,
-                elapsed.as_millis() as u64,
-            );
-            if let Ok(guard) = cb.lock() {
-                if let Some(ref f) = *guard {
-                    f(&progress);
-                }
-            }
-        }
-
-        // ── Best Path Extraction ──
-        let best_path = self.extract_best_path(&tree);
-
-        Ok(SearchResult {
-            success: found_proof && !best_path.is_empty(),
-            proof: best_path,
-            states_explored,
-            branches_pruned,
-            iterations: tree.iter().map(|n| n.visits as usize).sum::<usize>(),
-            elapsed_ms: elapsed.as_millis() as u64,
-        })
-    }
-
-    /// PUCT selection: Q(s,a) + c_puct * p(s,a) * sqrt(N(s)) / (1 + n(s,a))
-    fn select_child_puct(&self, tree: &[SearchNode], node_idx: usize) -> usize {
-        let node = &tree[node_idx];
-        let total_visits = node.visits as f64;
-
-        node.children
-            .iter()
-            .copied()
-            .max_by(|&a, &b| {
-                let score_a = self.puct_score(tree, a, total_visits);
-                let score_b = self.puct_score(tree, b, total_visits);
-                score_a
-                    .partial_cmp(&score_b)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .unwrap_or(node_idx)
-    }
-
-    fn puct_score(&self, tree: &[SearchNode], node_idx: usize, parent_visits: f64) -> f64 {
-        let node = &tree[node_idx];
-        let q = node.q_value();
-        let prior = node.prior.max(1e-8);
-        let exploration =
-            self.config.c_puct * prior * (parent_visits.ln() / (1.0 + node.visits as f64)).sqrt();
-        q + exploration
-    }
-
-    /// Progressive widening: start with fewer branches, increase as visits grow.
-    fn progressive_branch_count(&self, visits: u64) -> usize {
-        let base = 2;
-        let extra = (visits as f64).sqrt() as usize;
-        (base + extra).min(self.config.max_branches)
-    }
-
-    /// Heuristic rollout from a leaf node to estimate value.
-    /// Runs up to `rollout_depth` random heuristic steps and checks if any solve the goal.
-    async fn rollout(&self, state: &LeanTacticState) -> f64 {
-        let mut current = state.clone();
-        let reward = self.backend.estimate_value(&current);
-
-        if reward > 0.0 {
-            return reward;
-        }
-
-        for _ in 0..self.config.rollout_depth {
-            if current.is_goals_empty() {
-                return 1.0;
-            }
-
-            let suggestions = match self.backend.suggest_tactics(&current, 3).await {
-                Ok(s) => s,
-                Err(_) => return 0.0,
-            };
-
-            if suggestions.is_empty() {
-                break;
-            }
-
-            // Pick the first suggestion (heuristic: most confident)
-            current = apply_tactic_heuristic(&current, &suggestions[0]);
-        }
-
-        // Final evaluation after rollout
-        self.backend.estimate_value(&current)
-    }
-
-    fn backpropagate(&self, tree: &mut [SearchNode], mut idx: usize, reward: f64) {
-        while let Some(parent) = tree[idx].parent {
-            tree[idx].visits += 1;
-            tree[idx].value += reward;
-            idx = parent;
-        }
-        tree[idx].visits += 1;
-        tree[idx].value += reward;
-    }
-
-    /// Extract best proof path by following the most-visited child at each level.
-    fn extract_best_path(&self, tree: &[SearchNode]) -> Vec<String> {
-        if tree.is_empty() {
-            return vec![];
-        }
-
-        let mut path = Vec::new();
-        let mut idx = 0;
-
-        loop {
-            let node = &tree[idx];
-
-            if node.state.is_goals_empty() {
-                break;
-            }
-
-            if node.children.is_empty() {
-                break;
-            }
-
-            // Follow the most-visited child (with highest Q-value as tiebreaker)
-            let best_child = node
-                .children
-                .iter()
-                .copied()
-                .max_by(|&a, &b| {
-                    let visits_a = tree[a].visits;
-                    let visits_b = tree[b].visits;
-                    visits_a.cmp(&visits_b).then_with(|| {
-                        tree[a]
-                            .q_value()
-                            .partial_cmp(&tree[b].q_value())
-                            .unwrap_or(std::cmp::Ordering::Equal)
-                    })
-                })
-                .unwrap();
-
-            if let Some(ref action) = tree[best_child].action {
-                path.push(action.clone());
-            }
-
-            idx = best_child;
-        }
-
-        path
-    }
-}
-
-// ── Beam Search (unchanged but improved scoring) ──
-
-pub struct BeamSearch {
-    backend: Box<dyn DiscoveryBackend>,
-    beam_width: usize,
-    max_steps: usize,
-}
-
-impl BeamSearch {
-    pub fn new(backend: Box<dyn DiscoveryBackend>, beam_width: usize, max_steps: usize) -> Self {
-        Self {
-            backend,
-            beam_width,
-            max_steps,
-        }
-    }
-
-    pub async fn search(&self, initial_state: &LeanTacticState) -> anyhow::Result<SearchResult> {
-        self.search_with_progress(initial_state, None).await
+        candidates.truncate(self.max_candidates);
+        candidates
     }
 
     pub async fn search_with_progress(
         &self,
         initial_state: &LeanTacticState,
+        goal: &str,
+        workspace_root: &std::path::Path,
+        extra_imports: &[&str],
         progress_callback: Option<ProgressCallback>,
     ) -> anyhow::Result<SearchResult> {
         let start = Instant::now();
-        let mut beam: Vec<(LeanTacticState, Vec<String>)> = vec![(initial_state.clone(), vec![])];
+
+        let suggestions = self
+            .backend
+            .suggest_tactics_weighted(initial_state, self.max_candidates)
+            .await?;
+        let candidates = self.build_candidates(suggestions);
+        let total = candidates.len().max(1);
+
         let mut states_explored = 0;
-        let mut branches_pruned = 0;
+        for candidate in &candidates {
+            states_explored += 1;
 
-        for step in 0..self.max_steps {
-            let mut candidates: Vec<(LeanTacticState, Vec<String>)> = Vec::new();
+            if let Some(ref cb) = progress_callback {
+                let progress = SearchProgress::new(
+                    states_explored,
+                    total,
+                    states_explored,
+                    0,
+                    start.elapsed().as_millis() as u64,
+                );
+                if let Ok(guard) = cb.lock() {
+                    if let Some(ref f) = *guard {
+                        f(&progress);
+                    }
+                }
+            }
 
-            for (state, proof) in &beam {
-                if state.is_goals_empty() {
+            let outcome =
+                verify::verify_proof(workspace_root, goal, candidate, extra_imports).await;
+            if let Ok(outcome) = outcome {
+                if outcome.verified {
                     return Ok(SearchResult {
                         success: true,
-                        proof: proof.clone(),
+                        proof: candidate.clone(),
                         states_explored,
-                        branches_pruned,
-                        iterations: step,
+                        branches_pruned: 0,
+                        iterations: states_explored,
                         elapsed_ms: start.elapsed().as_millis() as u64,
                     });
                 }
-
-                let suggestions = self.backend.suggest_tactics(state, self.beam_width).await?;
-
-                for tactic in suggestions {
-                    let new_state = apply_tactic_heuristic(state, &tactic);
-                    let mut new_proof = proof.clone();
-                    new_proof.push(tactic);
-                    candidates.push((new_state, new_proof));
-                    states_explored += 1;
-                }
-            }
-
-            if candidates.is_empty() {
-                branches_pruned += 1;
-                break;
-            }
-
-            // Score candidates by heuristic value + proof quality
-            candidates.sort_by(|a, b| {
-                let val_a = self.backend.estimate_value(&a.0);
-                let val_b = self.backend.estimate_value(&b.0);
-                let score_a = val_a + score_proof(&a.1) * 0.1;
-                let score_b = val_b + score_proof(&b.1) * 0.1;
-                score_b
-                    .partial_cmp(&score_a)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
-            candidates.truncate(self.beam_width);
-
-            beam = candidates;
-            branches_pruned += beam.len().saturating_sub(self.beam_width);
-
-            // Report progress periodically
-            if let Some(ref cb) = progress_callback {
-                if step % 10 == 0 || step == self.max_steps - 1 {
-                    let elapsed = start.elapsed();
-                    let progress = SearchProgress::new(
-                        step,
-                        self.max_steps,
-                        states_explored,
-                        branches_pruned,
-                        elapsed.as_millis() as u64,
-                    );
-                    if let Ok(guard) = cb.lock() {
-                        if let Some(ref f) = *guard {
-                            f(&progress);
-                        }
-                    }
-                }
             }
         }
-
-        // Final progress report
-        if let Some(ref cb) = progress_callback {
-            let elapsed = start.elapsed();
-            let progress = SearchProgress::new(
-                self.max_steps,
-                self.max_steps,
-                states_explored,
-                branches_pruned,
-                elapsed.as_millis() as u64,
-            );
-            if let Ok(guard) = cb.lock() {
-                if let Some(ref f) = *guard {
-                    f(&progress);
-                }
-            }
-        }
-
-        let best = beam
-            .into_iter()
-            .max_by(|a, b| {
-                let val_a = self.backend.estimate_value(&a.0);
-                let val_b = self.backend.estimate_value(&b.0);
-                let score_a = val_a + score_proof(&a.1) * 0.1;
-                let score_b = val_b + score_proof(&b.1) * 0.1;
-                score_a
-                    .partial_cmp(&score_b)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .map(|(_, p)| p)
-            .unwrap_or_default();
 
         Ok(SearchResult {
             success: false,
-            proof: best,
+            proof: Vec::new(),
             states_explored,
-            branches_pruned,
-            iterations: 0,
+            branches_pruned: 0,
+            iterations: states_explored,
             elapsed_ms: start.elapsed().as_millis() as u64,
         })
     }
 }
 
-// ── Scoring & Heuristics ──
-
-fn score_proof(proof: &[String]) -> f64 {
-    let base = proof.len() as f64;
-    let bonus: f64 = proof
-        .iter()
-        .map(|t| match t.as_str() {
-            "norm_num" | "ring" | "omega" | "linarith" | "aesop" => 0.5,
-            _ => 0.0,
-        })
-        .sum();
-    -base + bonus
-}
-
-pub fn apply_tactic_heuristic(state: &LeanTacticState, tactic: &str) -> LeanTacticState {
-    let closer_tactics = [
-        "norm_num",
-        "ring",
-        "omega",
-        "linarith",
-        "aesop",
-        "trivial",
-        "decide",
-        "exact",
-        "done",
-        "constructor",
-        "refl",
-    ];
-
-    if state.is_goals_empty() {
-        return state.clone();
-    }
-
-    let mut new_state = state.clone();
-
-    if closer_tactics.iter().any(|ct| tactic.starts_with(ct)) {
-        if !new_state.goals.is_empty() {
-            new_state.goals.remove(0);
-        }
-    } else if (tactic.starts_with("intro")
-        || tactic.starts_with("cases")
-        || tactic.starts_with("induction")
-        || tactic.starts_with("constructor"))
-        && !new_state.goals.is_empty()
-    {
-        new_state.goals.push(tpt_syntaxis_bridge::LeanGoal {
-            name: None,
-            hypothesis: vec![],
-            target: "...".to_string(),
-        });
-    }
-
-    new_state
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_score_proof_prefers_shorter() {
-        let short = vec!["norm_num".to_string()];
-        let long = vec![
-            "simp".to_string(),
-            "rw [add_comm]".to_string(),
-            "exact".to_string(),
-        ];
-        assert!(score_proof(&short) > score_proof(&long));
-    }
-
-    #[test]
-    fn test_score_proof_rewards_power_tactics() {
-        let with_ring = vec!["ring".to_string()];
-        let without = vec!["simp".to_string()];
-        assert!(score_proof(&with_ring) > score_proof(&without));
-    }
-
-    #[test]
-    fn test_puct_score_unvisited() {
-        // PUCT formula: Q + c_puct * p * sqrt(N) / (1 + n)
-        // For unvisited node (n=0): Q=0, exploration = c_puct * p * sqrt(N) / 1
-        let c_puct = 1.414;
-        let prior = 0.5;
-        let parent_visits: f64 = 10.0;
-        let child_visits = 0u64;
-        let q = 0.0; // unvisited
-        let exploration =
-            c_puct * prior * (parent_visits.ln() / (1.0 + child_visits as f64)).sqrt();
-        let score = q + exploration;
-        assert!(score > 0.0, "PUCT exploration bonus should be positive");
-    }
-
-    #[test]
-    fn test_transposition_table() {
-        let mut tt = TranspositionTable::new();
-        tt.insert(42, 5);
-        assert_eq!(tt.get(42), Some(5));
-        assert_eq!(tt.get(99), None);
-        assert_eq!(tt.len(), 1);
-    }
-
-    #[test]
-    fn test_progressive_widening() {
-        let config = MctsConfig {
-            max_branches: 8,
-            ..MctsConfig::default()
-        };
-        // At 0 visits: base=2
-        assert_eq!(config.max_branches.max(2), 8);
-        // At 100 visits: 2 + sqrt(100) = 12, clamped to 8
-    }
+    use crate::backend::SymbolicBackend;
 
     #[test]
     fn test_search_result_has_new_fields() {
@@ -716,5 +177,39 @@ mod tests {
         };
         assert_eq!(result.iterations, 100);
         assert_eq!(result.elapsed_ms, 500);
+    }
+
+    #[test]
+    fn test_build_candidates_prepends_intro_for_quantified_goals() {
+        let search = TrialSearch::new(Box::new(SymbolicBackend::new()), 8);
+        let suggestions = vec![("intro".to_string(), 1.0), ("norm_num".to_string(), 1.0)];
+        let candidates = search.build_candidates(suggestions);
+        assert_eq!(
+            candidates,
+            vec![vec!["intro".to_string(), "norm_num".to_string()]]
+        );
+    }
+
+    #[test]
+    fn test_build_candidates_bare_tactic_without_intro() {
+        let search = TrialSearch::new(Box::new(SymbolicBackend::new()), 8);
+        let suggestions = vec![("norm_num".to_string(), 1.0), ("ring".to_string(), 1.0)];
+        let candidates = search.build_candidates(suggestions);
+        assert_eq!(
+            candidates,
+            vec![vec!["norm_num".to_string()], vec!["ring".to_string()]]
+        );
+    }
+
+    #[test]
+    fn test_build_candidates_respects_max_candidates() {
+        let search = TrialSearch::new(Box::new(SymbolicBackend::new()), 2);
+        let suggestions = vec![
+            ("norm_num".to_string(), 1.0),
+            ("ring".to_string(), 1.0),
+            ("omega".to_string(), 1.0),
+        ];
+        let candidates = search.build_candidates(suggestions);
+        assert_eq!(candidates.len(), 2);
     }
 }

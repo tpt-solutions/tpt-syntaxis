@@ -24,7 +24,15 @@ pub struct ProgressRecord {
     pub max_iterations: usize,
     pub states_explored: usize,
     pub branches_pruned: usize,
+    /// Lifetime total discoveries ever recorded — kept for reference, but
+    /// NOT what the UI should show as "this run's" result (see `new_discoveries`).
     pub discoveries: usize,
+    /// Discoveries recorded since this particular search started. Distinct
+    /// from `discoveries`: without this, a dashboard that already has any
+    /// discoveries on disk would report the same stale lifetime count after
+    /// every future run, even ones that found nothing new.
+    #[serde(default)]
+    pub new_discoveries: usize,
     pub elapsed_ms: u64,
     pub mode: String,
     pub started_at: Option<String>,
@@ -35,6 +43,7 @@ pub struct DiscoveryWriter {
     discoveries_path: PathBuf,
     progress_path: PathBuf,
     counter: Arc<Mutex<u64>>,
+    baseline: usize,
 }
 
 impl DiscoveryWriter {
@@ -53,7 +62,12 @@ impl DiscoveryWriter {
             discoveries_path,
             progress_path: data_dir.join("progress.json"),
             counter: Arc::new(Mutex::new(existing)),
+            baseline: existing as usize,
         }
+    }
+
+    pub fn new_discoveries(&self) -> usize {
+        self.count_discoveries().saturating_sub(self.baseline)
     }
 
     pub fn write_discovery(
@@ -133,6 +147,7 @@ impl DiscoveryWriter {
             states_explored: 0,
             branches_pruned: 0,
             discoveries: self.count_discoveries(),
+            new_discoveries: self.new_discoveries(),
             elapsed_ms: 0,
             mode: mode.to_string(),
             started_at: Some(
@@ -154,29 +169,9 @@ impl DiscoveryWriter {
             states_explored: result.states_explored,
             branches_pruned: result.branches_pruned,
             discoveries: self.count_discoveries(),
+            new_discoveries: self.new_discoveries(),
             elapsed_ms: result.elapsed_ms,
             mode: mode.to_string(),
-            started_at: None,
-        };
-        self.update_progress(&progress);
-    }
-
-    /// Search itself is heuristic and finishes in well under a second, but a
-    /// "successful" run still has to pass through `verify::verify_proof`,
-    /// which shells out to a real `lake env lean` process and can take tens
-    /// of seconds. Without this, the dashboard's progress bar just freezes
-    /// at whatever % the search left it at for that whole window, looking
-    /// hung even though kernel verification is genuinely in progress.
-    pub fn mark_verifying(&self, result: &SearchResult, mode: &str, max_iterations: usize) {
-        let progress = ProgressRecord {
-            running: true,
-            iterations: result.iterations,
-            max_iterations,
-            states_explored: result.states_explored,
-            branches_pruned: result.branches_pruned,
-            discoveries: self.count_discoveries(),
-            elapsed_ms: result.elapsed_ms,
-            mode: format!("{mode} (verifying with Lean kernel...)"),
             started_at: None,
         };
         self.update_progress(&progress);
@@ -190,6 +185,7 @@ impl DiscoveryWriter {
             states_explored: result.states_explored,
             branches_pruned: result.branches_pruned,
             discoveries: self.count_discoveries(),
+            new_discoveries: self.new_discoveries(),
             elapsed_ms: result.elapsed_ms,
             mode: mode.to_string(),
             started_at: None,

@@ -1,10 +1,12 @@
 use anyhow::Result;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 use tracing::{info, warn};
 
 use crate::backend::DiscoveryBackend;
-use crate::search::BeamSearch;
+use crate::orchestrator::extra_imports_for_goal;
+use crate::search::TrialSearch;
 use tpt_syntaxis_bridge::LeanTacticState;
 
 pub struct ParallelSearch {
@@ -20,15 +22,21 @@ impl ParallelSearch {
         }
     }
 
+    /// Runs one `TrialSearch` per `(initial_state, goal)` pair concurrently,
+    /// bounded by `max_instances`. `goal` must be the same closed
+    /// proposition string the state's target was built from — it's needed
+    /// separately because kernel verification (`verify::verify_proof`)
+    /// checks the real Lean source, not the heuristic tactic state.
     pub async fn search_parallel(
         &self,
-        initial_states: Vec<LeanTacticState>,
+        initial_states: Vec<(LeanTacticState, String)>,
         backend_factory: impl Fn() -> Box<dyn DiscoveryBackend> + Send + Sync + 'static,
-        beam_width: usize,
+        max_candidates: usize,
+        workspace_root: PathBuf,
     ) -> Vec<Result<crate::search::SearchResult>> {
         let mut handles = vec![];
 
-        for (idx, state) in initial_states.into_iter().enumerate() {
+        for (idx, (state, goal)) in initial_states.into_iter().enumerate() {
             let permit = match self.semaphore.clone().acquire_owned().await {
                 Ok(p) => p,
                 Err(_) => {
@@ -37,12 +45,15 @@ impl ParallelSearch {
                 }
             };
             let backend = backend_factory();
-            let bw = beam_width;
+            let workspace_root = workspace_root.clone();
 
             handles.push(tokio::spawn(async move {
                 let _permit = permit; // Held until task completes
-                let search = BeamSearch::new(backend, bw, 100);
-                let result = search.search(&state).await;
+                let search = TrialSearch::new(backend, max_candidates);
+                let extra_imports = extra_imports_for_goal(&goal);
+                let result = search
+                    .search_with_progress(&state, &goal, &workspace_root, &extra_imports, None)
+                    .await;
                 info!("Instance {} completed", idx);
                 result
             }));

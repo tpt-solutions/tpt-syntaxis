@@ -10,12 +10,9 @@ pub mod verify;
 
 pub use backend::{DiscoveryBackend, StateEvaluation};
 pub use compass::{CompassAdvice, ProofShape, SearchCompass, Strategy};
-pub use config::{BackendMode, Config};
+pub use config::{BackendMode, Config, OpenRouterConfig};
 pub use discovery_output::{DiscoveryRecord, DiscoveryWriter, ProgressRecord};
 pub use openrouter::OpenRouterClient;
 pub use orchestrator::Orchestrator;
 pub use parallel::ParallelSearch;
-pub use search::{
-    BeamSearch, MctsConfig, MctsSearch, ProgressCallback, SearchProgress, SearchResult,
-    TranspositionTable,
-};
+pub use search::{ProgressCallback, SearchProgress, SearchResult, TrialSearch};
