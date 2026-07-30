@@ -76,19 +76,19 @@ impl TrialSearch {
     }
 
     /// Builds ranked candidate tactic scripts from the backend's tactic
-    /// suggestions. A goal still headed by a binder needs `intro` applied
+    /// suggestions. A goal still headed by a binder needs `intros` applied
     /// before a closing tactic can even be tried against it — see
     /// `SymbolicBackend::suggest_from_simp` — so any other suggested tactic
-    /// is combined with a leading `intro` whenever the backend offered one.
+    /// is combined with a leading `intros` whenever the backend offered one.
     fn build_candidates(&self, suggestions: Vec<(String, f64)>) -> Vec<Vec<String>> {
-        let has_intro = suggestions.iter().any(|(t, _)| t == "intro");
+        let has_intro = suggestions.iter().any(|(t, _)| t == "intros");
         let mut candidates: Vec<Vec<String>> = Vec::new();
         for (tactic, _prior) in suggestions {
-            if tactic == "intro" {
+            if tactic == "intros" {
                 continue;
             }
             if has_intro {
-                candidates.push(vec!["intro".to_string(), tactic]);
+                candidates.push(vec!["intros".to_string(), tactic]);
             } else {
                 candidates.push(vec![tactic]);
             }
@@ -180,13 +180,13 @@ mod tests {
     }
 
     #[test]
-    fn test_build_candidates_prepends_intro_for_quantified_goals() {
+    fn test_build_candidates_prepends_intros_for_quantified_goals() {
         let search = TrialSearch::new(Box::new(SymbolicBackend::new()), 8);
-        let suggestions = vec![("intro".to_string(), 1.0), ("norm_num".to_string(), 1.0)];
+        let suggestions = vec![("intros".to_string(), 1.0), ("norm_num".to_string(), 1.0)];
         let candidates = search.build_candidates(suggestions);
         assert_eq!(
             candidates,
-            vec![vec!["intro".to_string(), "norm_num".to_string()]]
+            vec![vec!["intros".to_string(), "norm_num".to_string()]]
         );
     }
 

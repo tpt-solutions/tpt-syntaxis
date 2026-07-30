@@ -210,6 +210,57 @@ Crates: `tpt-syntaxis-publish`, `tpt-syntaxis-dashboard`
 
 ---
 
+## Coverage Gaps, Proof Visualization & Automation Wiring (live backlog)
+
+> Innovation-suite crates (`viz`, `coverage`, `suggest`, `profile`) were built but several are dead-ended or
+> stubbed at their dashboard integration points. This section tracks wiring them up for real: gap-visibility
+> into unproven Mathlib territory, a working visual proof-tree view, and feeding profiling/recommendation data
+> back into `minimize`/search decisions instead of just displaying them. Full plan:
+> `C:\Users\phill\.claude\plans\doing-some-exploring-is-concurrent-cerf.md`. Sequence: A → B → C1 → C2. Every
+> change here only reorders/displays candidates — nothing bypasses Lean kernel verification.
+
+### Track A — Coverage: real data + impact-ranked gaps
+- [ ] `tpt-syntaxis-dashboard`: fix `handlers::coverage` (`handlers.rs:477-481`) to build a real `MathlibIndex`
+      (via `build_index_from_dir` over `lean-src`) and real `scan_sorries` output instead of an empty index —
+      `/coverage` currently always renders 0/0/0%
+- [ ] `tpt-syntaxis-coverage`: `DependencyGraph::highest_impact_gaps` — rank sorry'd theorems by dependent
+      count (proving these first unblocks the most other work)
+- [ ] `tpt-syntaxis-coverage`: `DependencyGraph::isolated_nodes` — theorems with no incoming/outgoing edges
+- [ ] `tpt-syntaxis-dashboard`: wire `DependencyGraph`/gap ranking into `handlers::coverage` and extend
+      `templates::coverage_page` with a "highest-impact gaps" section
+- [ ] `tpt-syntaxis-coverage`: `tests/coverage_integration.rs` — dependency-chain ranking, isolated-node
+      detection, full index→sorries→analyze→graph→gaps pipeline
+
+### Track B — Fix and wire the SVG proof-tree view
+- [ ] `tpt-syntaxis-viz`: `layout.rs` — post-order subtree-width tree layout from `ProofTree`'s actual
+      parent/child structure (root derived, not hardcoded to node 0)
+- [ ] `tpt-syntaxis-viz`: fix `svg.rs::to_svg` to position nodes via the new layout instead of
+      `node.id * (node_width + h_gap)` (flat insertion-order bug — any branching tree renders as one row)
+- [ ] `tpt-syntaxis-dashboard`: `proof_tree_svg` handler + `/theorems/:id/tree/svg` route, toggle link
+      alongside the existing ASCII tree view (keep ASCII as default)
+- [ ] `tpt-syntaxis-viz`: `tests/viz_integration.rs` — no sibling x-overlap at same depth, `to_svg` smoke test
+
+### Track C1 — Minimize: prioritize slow windows first
+- [ ] `tpt-syntaxis-minimize`: `Minimizer::minimize_with_priority` + `MinimizationResult.attempt_timings` —
+      time each attempted window replacement via the existing `TacticVerifier` round trip (real signal;
+      `ProofProfile` timing is synthetic today, hardcoded to 0ms), reorder same-run window attempts by
+      descending prior-pass cost (no new crate dependency — avoids the `profile → minimize` cycle)
+- [ ] `tpt-syntaxis-dashboard`: wire minimized-proof handler to `minimize_with_priority`, feed
+      `attempt_timings` into existing `Profiler::record_step`/`/theorems/:id/profile` display
+- [ ] `tpt-syntaxis-minimize`: test — spy `TacticVerifier` recording call order, assert slow windows attempted
+      before fast ones
+
+### Track C2 — Hook tactic suggestions into search ordering
+- [ ] `tpt-syntaxis-core`: `TacticPriority` trait (`search.rs`) + `TrialSearch::with_priority` constructor;
+      `build_candidates` stable-sorts by priority score, re-ranks only, never drops a backend candidate
+- [ ] `tpt-syntaxis-dashboard`: `suggest_priority.rs` — `RecommenderPriority` adapter (dashboard depends on
+      both `core` and `suggest`, avoiding a `core → suggest` cycle); wire into `handlers::fix_sorry` in place
+      of the current bare `TrialSearch::new`
+- [ ] `tpt-syntaxis-core`: `tests/search_priority_integration.rs` — fake priority + fake backend, assert
+      `build_candidates` reflects the override
+
+---
+
 ## Success Criteria (spec §11 — final release gates)
 - [ ] Resolves at least one Mathlib `sorry` that's been open for >6 months
 - [ ] Publishes a Mathlib PR accepted by maintainers

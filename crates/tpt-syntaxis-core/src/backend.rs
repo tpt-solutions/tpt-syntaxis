@@ -97,8 +97,9 @@ impl Default for SymbolicBackend {
 /// A goal still headed by `∀`/`∃` is a Pi type, not yet the bare
 /// equality/inequality that `ring`/`omega`/`norm_num`/`linarith` expect —
 /// those tactics error on a Pi-typed goal rather than stripping the binder
-/// themselves. `intro` must be tried first, or every quantified goal would
-/// be structurally unclosable regardless of which closing tactic follows it.
+/// themselves. `intros` (which strips *all* leading binders, not just one)
+/// must be tried first, or every multi-binder quantified goal would be
+/// structurally unclosable regardless of which closing tactic follows it.
 fn goal_needs_intro(state: &LeanTacticState) -> bool {
     state
         .goals
@@ -117,7 +118,7 @@ impl SymbolicBackend {
         let mut suggestions = Vec::new();
 
         if goal_needs_intro(state) {
-            suggestions.push("intro".to_string());
+            suggestions.push("intros".to_string());
         }
 
         for goal in &state.goals {
@@ -230,7 +231,7 @@ impl DiscoveryBackend for HybridBackend {
         // ahead of it) so a quantified goal never loses its binder-stripping
         // step just because the compass had a lot to say.
         if goal_needs_intro(state) {
-            suggestions.push("intro".to_string());
+            suggestions.push("intros".to_string());
         }
         // Compass-derived candidates come next so they survive truncation
         // ahead of the generic fallback — this is what makes hybrid mode an

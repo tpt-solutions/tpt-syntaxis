@@ -237,19 +237,21 @@ pub fn index_page(
     )
 }
 
-fn quick_pick_buttons() -> String {
+/// Compact one-button-per-category picker: submitting one runs `pick_random_goal`
+/// scoped to that category (same `/search/random` flow as `/discover`'s per-category
+/// button) instead of listing every individual goal inline — a flat list of ~50 goal
+/// chips under 8 repeated category headers read as the same block repeating itself.
+fn category_picks() -> String {
     let mut buttons = String::new();
     for (category, goals) in GOAL_CATEGORIES {
         buttons.push_str(&format!(
-            r#"<div class="category-header">{}</div>"#,
-            category
+            r##"<form method="post" action="/search/random" hx-post="/search/random" hx-target="#progress-panel" hx-swap="outerHTML" style="display:inline-block">
+<input type="hidden" name="category" value="{category}">
+<button type="submit" class="quick-pick" title="Search a random goal from {category} ({count} goals)">{category}</button>
+</form>"##,
+            category = category,
+            count = goals.len(),
         ));
-        for &(goal, desc, _difficulty, _provable) in goals.iter() {
-            buttons.push_str(&format!(
-                r#"<span class="quick-pick" onclick="document.querySelector('input[name=goal]').value='{}'; document.querySelector('input[name=goal]').focus();" title="{}">{}</span>"#,
-                goal, desc, goal
-            ));
-        }
     }
     buttons
 }
@@ -563,8 +565,8 @@ pub fn render_search_panel(
 <datalist id="goal-suggestions">
 {}
 </datalist>
-<div style="margin-top:0.5rem;font-size:0.75rem;color:#64748b">
-<strong>Quick picks:</strong> {}
+<div style="margin-top:0.5rem;font-size:0.75rem;color:#64748b;display:flex;align-items:center;flex-wrap:wrap;gap:0.3rem">
+<strong>Or search a category:</strong> {}
 </div>
 </div>
 <div>
@@ -590,7 +592,7 @@ pub fn render_search_panel(
             progress.branches_pruned,
             progress.elapsed_ms as f64 / 1000.0,
             datalist_options,
-            quick_pick_buttons(),
+            category_picks(),
         )
     } else {
         let last_mode = progress.mode.as_str();
@@ -634,8 +636,8 @@ pub fn render_search_panel(
 <datalist id="goal-suggestions">
 {}
 </datalist>
-<div style="margin-top:0.5rem;font-size:0.75rem;color:#64748b">
-<strong>Quick picks:</strong> {}
+<div style="margin-top:0.5rem;font-size:0.75rem;color:#64748b;display:flex;align-items:center;flex-wrap:wrap;gap:0.3rem">
+<strong>Or search a category:</strong> {}
 </div>
 </div>
 <div>
@@ -654,7 +656,7 @@ pub fn render_search_panel(
 {}
 </div>"##,
             datalist_options,
-            quick_pick_buttons(),
+            category_picks(),
             ai_warning,
         )
     }
@@ -815,17 +817,55 @@ a{{color:#38bdf8;text-decoration:none}}
     )
 }
 
-pub fn coverage_page(report: &tpt_syntaxis_coverage::CoverageReport) -> String {
+pub fn coverage_page(
+    report: &tpt_syntaxis_coverage::CoverageReport,
+    gaps: &[tpt_syntaxis_coverage::ImpactGap],
+    isolated: &[String],
+) -> String {
+    let gaps_html: String = if gaps.is_empty() {
+        r#"<div style="color:#94a3b8;padding:0.5rem 0">No dependency data — index has no imports.</div>"#.to_string()
+    } else {
+        gaps.iter().map(|g| {
+            let deps_list: String = g.dependents.iter().map(|d| {
+                format!(r#"<span class="dep-tag" title="{}">{}</span>"#, d, d)
+            }).collect::<Vec<_>>().join(" ");
+            format!(
+                r#"<div class="gap-row">
+<span class="gap-name">{}</span>
+<span class="gap-count">{}</span>
+<div class="gap-deps">{}</div>
+</div>"#,
+                g.theorem, g.dependent_count, deps_list
+            )
+        }).collect::<Vec<_>>().join("\n")
+    };
+
+    let isolated_html: String = if isolated.is_empty() {
+        r#"<div style="color:#94a3b8;padding:0.5rem 0">No isolated theorems found.</div>"#.to_string()
+    } else {
+        isolated.iter().map(|n| {
+            format!(r#"<div class="gap-row"><span class="gap-name">{}</span></div>"#, n)
+        }).collect::<Vec<_>>().join("\n")
+    };
+
     format!(
         r#"<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><title>Coverage</title>
 <style>
 *{{margin:0;padding:0;box-sizing:border-box}}
 body{{font-family:sans-serif;background:#0f172a;color:#e2e8f0}}
-.c{{max-width:800px;margin:0 auto;padding:2rem}}
+.c{{max-width:900px;margin:0 auto;padding:2rem}}
 h1{{color:#38bdf8;margin-bottom:1rem}}
+h2{{color:#38bdf8;font-size:1.1rem;margin-bottom:0.75rem}}
 .card{{background:#1e293b;padding:1.5rem;border-radius:8px;margin-bottom:1rem}}
+.gap-card{{background:#1e293b;padding:1.5rem;border-radius:8px;margin-bottom:1rem;border-left:4px solid #f87171}}
 .row{{display:flex;justify-content:space-between;padding:0.5rem 0;border-bottom:1px solid #334155}}
+.gap-row{{padding:0.6rem 0;border-bottom:1px solid #334155}}
+.gap-row:last-child{{border-bottom:none}}
+.gap-name{{font-family:monospace;font-size:0.85rem;color:#e2e8f0}}
+.gap-count{{display:inline-block;background:#f87171;color:#fff;border-radius:9999px;padding:0.1rem 0.5rem;font-size:0.75rem;font-weight:bold;margin-left:0.5rem}}
+.gap-deps{{margin-top:0.3rem;font-size:0.75rem}}
+.dep-tag{{display:inline-block;background:#1e3a5f;color:#38bdf8;padding:0.1rem 0.4rem;border-radius:4px;margin:0.1rem 0.15rem;font-family:monospace}}
 a{{color:#38bdf8;text-decoration:none}}
 </style></head><body>
 <div class="c"><a href="/">Dashboard</a>
@@ -836,11 +876,23 @@ a{{color:#38bdf8;text-decoration:none}}
 <div class="row"><span>Sorry Count</span><span>{}</span></div>
 <div class="row"><span>Coverage</span><span>{:.1}%</span></div>
 </div>
+<div class="gap-card">
+<h2>Highest-Impact Gaps</h2>
+<p style="color:#94a3b8;font-size:0.85rem;margin-bottom:0.75rem">Theorems with the most dependents — proving these unblocks the most other work.</p>
+{gaps_html}
+</div>
+<div class="card">
+<h2>Isolated Nodes</h2>
+<p style="color:#94a3b8;font-size:0.85rem;margin-bottom:0.75rem">Theorems with no incoming or outgoing dependencies.</p>
+{isolated_html}
+</div>
 </div></body></html>"#,
         report.total_theorems,
         report.proven_theorems,
         report.sorry_count,
-        report.overall_coverage_pct
+        report.overall_coverage_pct,
+        gaps_html = gaps_html,
+        isolated_html = isolated_html,
     )
 }
 

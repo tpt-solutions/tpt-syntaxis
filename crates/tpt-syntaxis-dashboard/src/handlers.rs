@@ -126,6 +126,19 @@ pub async fn start_search(
     config.search.initial_goal = form.goal;
     config = state.models.apply(config);
 
+    if matches!(mode_name.as_str(), "ai" | "hybrid") {
+        match state.api_key.get_key() {
+            Some(key) => config.ai.openrouter.api_key = key,
+            None => {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    "OpenRouter API key not configured — set one in Settings, or switch to Symbolic mode."
+                        .to_string(),
+                ))
+            }
+        }
+    }
+
     let max_iter = config.search.max_branches * 100;
     let mut progress = store.get_progress();
     progress.running = true;
@@ -314,14 +327,15 @@ pub async fn minimized_proof(
     ));
     let minimizer = tpt_syntaxis_minimize::Minimizer::new();
     let result = minimizer
-        .minimize(&proof)
+        .minimize_with_priority(&proof)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(Html(format!(
-        r#"<div style="font-size:0.85rem;color:#94a3b8;margin-bottom:0.5rem">{}→{} steps ({:.0}% compressed)</div><pre style="margin:0;white-space:pre-wrap">{}</pre>"#,
+        r#"<div style="font-size:0.85rem;color:#94a3b8;margin-bottom:0.5rem">{}→{} steps ({:.0}% compressed) — {} attempts timed</div><pre style="margin:0;white-space:pre-wrap">{}</pre>"#,
         result.original_steps,
         result.minimized_steps,
         (1.0 - result.compression_ratio) * 100.0,
+        result.attempt_timings.len(),
         result.compressed_proof.to_lean(),
     )))
 }
@@ -402,9 +416,24 @@ pub async fn proof_tree(
     let tree = tpt_syntaxis_viz::ProofTree::from_tactic_proof(&proof);
     let ascii = tree.to_ascii();
     Ok(Html(format!(
-        r#"<pre style="font-family:monospace;font-size:0.85rem;color:#e2e8f0;white-space:pre-wrap">{}</pre>"#,
+        r#"<div style="margin-bottom:0.75rem"><a href="/theorems/{id}/tree/svg" target="_blank" style="color:#38bdf8;font-size:0.85rem">View SVG proof tree →</a></div><pre style="font-family:monospace;font-size:0.85rem;color:#e2e8f0;white-space:pre-wrap">{}</pre>"#,
+        id = id,
         ascii.replace('<', "&lt;").replace('>', "&gt;")
     )))
+}
+
+pub async fn proof_tree_svg(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, StatusCode> {
+    let theorem = find_theorem(&state.store, &id).ok_or(StatusCode::NOT_FOUND)?;
+    let proof = tpt_syntaxis_minimize::TacticProof::parse(&format!(
+        "{} := by\n{}",
+        theorem.statement, theorem.proof
+    ));
+    let tree = tpt_syntaxis_viz::ProofTree::from_tactic_proof(&proof);
+    let svg = tree.to_svg();
+    Ok(([("content-type", "image/svg+xml")], svg))
 }
 
 pub async fn tactic_suggestions(
@@ -462,10 +491,15 @@ pub async fn tactic_suggestions(
 }
 
 pub async fn coverage() -> impl IntoResponse {
-    let index = tpt_syntaxis_extract::MathlibIndex::new();
-    let analyzer = tpt_syntaxis_coverage::CoverageAnalyzer::new(&index, vec![]);
+    let lean_src = StdPath::new("lean-src");
+    let index = tpt_syntaxis_extract::build_index_from_dir(&lean_src);
+    let sorries = tpt_syntaxis_extract::scan_sorries(&lean_src).unwrap_or_default();
+    let analyzer = tpt_syntaxis_coverage::CoverageAnalyzer::new(&index, sorries);
     let report = analyzer.analyze();
-    Html(templates::coverage_page(&report))
+    let graph = tpt_syntaxis_coverage::DependencyGraph::from_index(&index);
+    let gaps = graph.highest_impact_gaps(10);
+    let isolated = graph.isolated_nodes();
+    Html(templates::coverage_page(&report, &gaps, &isolated))
 }
 
 pub async fn stats(State(state): State<AppState>) -> impl IntoResponse {

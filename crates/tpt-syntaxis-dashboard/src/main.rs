@@ -79,6 +79,7 @@ async fn main() -> Result<()> {
         .route("/theorems/:id/diff", get(handlers::mathlib_diff))
         .route("/theorems/:id/profile", get(handlers::theorem_profile))
         .route("/theorems/:id/tree", get(handlers::proof_tree))
+        .route("/theorems/:id/tree/svg", get(handlers::proof_tree_svg))
         .route("/theorems/:id/suggest", get(handlers::tactic_suggestions))
         // Live update fragments (no page reload!)
         .route("/theorems/fragment", get(handlers::theorems_fragment))
