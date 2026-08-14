@@ -1,0 +1,18 @@
+[package]
+name = "tpt-syntaxis-corpus"
+description = "Domain-agnostic corpus ingestion for Mathlib autoformalization"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/tpt-syntaxis-corpus"
+keywords = ["autoformalization", "mathlib", "lean4", "corpus", "ingestion"]
+categories = ["mathematics"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }

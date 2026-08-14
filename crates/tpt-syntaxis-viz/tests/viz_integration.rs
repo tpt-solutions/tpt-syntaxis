@@ -167,7 +167,8 @@ fn test_branching_tree_no_x_overlap() {
     let layouts = tree.compute_layout(160.0, 40.0, 20.0, 60.0);
 
     // Collect (x, y) pairs and verify no two nodes at the same depth overlap in x
-    let mut depth_groups: Vec<Vec<(usize, f64, f64)>> = vec![Vec::new(); tree.metadata.max_depth + 1];
+    let mut depth_groups: Vec<Vec<(usize, f64, f64)>> =
+        vec![Vec::new(); tree.metadata.max_depth + 1];
     for layout in &layouts {
         if layout.id < tree.nodes.len() {
             let depth = tree.nodes[layout.id].depth;
@@ -185,7 +186,13 @@ fn test_branching_tree_no_x_overlap() {
                 assert!(
                     right_a <= left_b || right_b <= left_a,
                     "Nodes {} and {} overlap in x at depth {}: [{}, {}] vs [{}, {}]",
-                    id_a, id_b, depth, left_a, right_a, left_b, right_b
+                    id_a,
+                    id_b,
+                    depth,
+                    left_a,
+                    right_a,
+                    left_b,
+                    right_b
                 );
             }
         }

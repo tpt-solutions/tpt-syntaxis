@@ -28,7 +28,7 @@ pub struct ProofMetadata {
 
 impl ProofTree {
     pub fn from_tactic_proof(proof: &TacticProof) -> Self {
-        let mut nodes = Vec::new();
+        let mut nodes: Vec<ProofTreeNode> = Vec::new();
         let mut max_depth = 0;
         let mut total_branches = 0usize;
         let mut total_branch_points = 0usize;
@@ -46,8 +46,7 @@ impl ProofTree {
             "obtain",
         ];
 
-        let mut current_parent = 0;
-        let mut depth = 0;
+        let mut current_parent: Option<usize> = None;
 
         for (i, step) in proof.steps.iter().enumerate() {
             let is_opening = opening_tactics.iter().any(|ot| step.tactic.starts_with(ot));
@@ -59,9 +58,10 @@ impl ProofTree {
             .any(|ct| step.tactic.starts_with(ct));
 
             if is_opening {
-                depth += 1;
                 total_branch_points += 1;
             }
+
+            let depth = current_parent.map_or(0, |p| nodes[p].depth + 1);
 
             let goal_before = if i == 0 {
                 proof.statement.clone()
@@ -89,20 +89,14 @@ impl ProofTree {
             nodes.push(node);
 
             // Wire up parent-child relationship
-            if node_id > 0 {
-                nodes[current_parent].children.push(node_id);
+            if let Some(parent) = current_parent {
+                nodes[parent].children.push(node_id);
                 total_branches += 1;
             }
 
-            if is_closing || i == proof.steps.len() - 1 {
-                // Return to parent level
-                if depth > 0 && is_closing {
-                    depth -= 1;
-                }
-                current_parent = node_id;
-            } else {
-                current_parent = node_id;
-            }
+            // The next step attaches to this node; a closing step still becomes
+            // the parent of any following step (chains cascade by depth).
+            current_parent = Some(node_id);
 
             if depth > max_depth {
                 max_depth = depth;

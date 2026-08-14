@@ -69,7 +69,10 @@ impl DependencyGraph {
     pub fn highest_impact_gaps(&self, n: usize) -> Vec<ImpactGap> {
         let mut dependent_counts: HashMap<&str, Vec<&str>> = HashMap::new();
         for edge in &self.edges {
-            dependent_counts.entry(&edge.to).or_default().push(&edge.from);
+            dependent_counts
+                .entry(&edge.to)
+                .or_default()
+                .push(&edge.from);
         }
 
         let mut gaps: Vec<ImpactGap> = dependent_counts
@@ -81,7 +84,7 @@ impl DependencyGraph {
             })
             .collect();
 
-        gaps.sort_by(|a, b| b.dependent_count.cmp(&a.dependent_count));
+        gaps.sort_by_key(|b| std::cmp::Reverse(b.dependent_count));
         gaps.truncate(n);
         gaps
     }

@@ -174,8 +174,7 @@ impl Minimizer {
 
                 for start in 0..=current.steps.len() - window_size {
                     let window = &current.steps[start..start + window_size];
-                    let window_text: Vec<&str> =
-                        window.iter().map(|s| s.tactic.as_str()).collect();
+                    let window_text: Vec<&str> = window.iter().map(|s| s.tactic.as_str()).collect();
 
                     // Sort power tactics by descending prior cost (slowest first)
                     let mut ordered: Vec<&str> =

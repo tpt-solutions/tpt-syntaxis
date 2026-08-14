@@ -59,7 +59,10 @@ fn test_minimize_with_priority_records_timings() {
     let result = minimizer.minimize_with_priority(&proof).unwrap();
 
     assert!(result.minimized_steps <= result.original_steps);
-    assert!(!result.attempt_timings.is_empty(), "Should have recorded attempt timings");
+    assert!(
+        !result.attempt_timings.is_empty(),
+        "Should have recorded attempt timings"
+    );
 
     // Verify timing structure
     for timing in &result.attempt_timings {
@@ -69,7 +72,11 @@ fn test_minimize_with_priority_records_timings() {
     }
 
     // Power tactics that matched should appear in timings
-    let tactics_recorded: Vec<&str> = result.attempt_timings.iter().map(|t| t.tactic.as_str()).collect();
+    let tactics_recorded: Vec<&str> = result
+        .attempt_timings
+        .iter()
+        .map(|t| t.tactic.as_str())
+        .collect();
     // At minimum, we should have tried some power tactics
     assert!(!tactics_recorded.is_empty());
 }

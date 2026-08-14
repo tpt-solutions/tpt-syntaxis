@@ -1,5 +1,5 @@
 use tpt_syntaxis_coverage::{CoverageAnalyzer, DependencyGraph};
-use tpt_syntaxis_extract::{build_index_from_dir, MathlibIndex, IndexEntry};
+use tpt_syntaxis_extract::{IndexEntry, MathlibIndex};
 
 #[test]
 fn test_index_to_sorries_to_analyze_to_graph_pipeline() {
@@ -9,7 +9,10 @@ fn test_index_to_sorries_to_analyze_to_graph_pipeline() {
         file: "Nat.lean".to_string(),
         line: 0,
         statement: "theorem Nat.add_comm : ∀ a b : ℕ, a + b = b + a".to_string(),
-        imports: vec!["Nat.add_zero".to_string(), "Nat.succ_eq_add_one".to_string()],
+        imports: vec![
+            "Nat.add_zero".to_string(),
+            "Nat.succ_eq_add_one".to_string(),
+        ],
         tags: vec![],
     });
     index.add_entry(IndexEntry {
@@ -29,17 +32,15 @@ fn test_index_to_sorries_to_analyze_to_graph_pipeline() {
         tags: vec![],
     });
 
-    let sorries = vec![
-        tpt_syntaxis_extract::SorryEntry {
-            file_path: "Nat.lean".to_string(),
-            line_number: 42,
-            theorem_name: Some("Nat.mul_comm".to_string()),
-            theorem_statement: "theorem Nat.mul_comm : ∀ a b : ℕ, a * b = b * a".to_string(),
-            surrounding_context: String::new(),
-            imports: vec![],
-            goal: None,
-        },
-    ];
+    let sorries = vec![tpt_syntaxis_extract::SorryEntry {
+        file_path: "Nat.lean".to_string(),
+        line_number: 42,
+        theorem_name: Some("Nat.mul_comm".to_string()),
+        theorem_statement: "theorem Nat.mul_comm : ∀ a b : ℕ, a * b = b * a".to_string(),
+        surrounding_context: String::new(),
+        imports: vec![],
+        goal: None,
+    }];
 
     let analyzer = CoverageAnalyzer::new(&index, sorries);
     let report = analyzer.analyze();

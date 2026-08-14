@@ -1,4 +1,3 @@
-use super::layout::NodeLayout;
 use super::tree::ProofTree;
 
 impl ProofTree {
@@ -27,9 +26,7 @@ impl ProofTree {
 </style>
 <text x="10" y="20" class="title">{}</text>
 "#,
-            svg_width,
-            svg_height,
-            self.metadata.theorem_name
+            svg_width, svg_height, self.metadata.theorem_name
         );
 
         // Draw edges first (behind nodes)
@@ -62,9 +59,10 @@ impl ProofTree {
             };
 
             svg.push_str(&format!(
-                r#"<rect x="{:.1}" y="{:.1}" width="{}" height="{}" class="{}"/>
-<text x="{:.1}" y="{:.1}" class="label">{}</text>
-"#,
+                r#"<g><title>{}</title><rect x="{:.1}" y="{:.1}" width="{}" height="{}" class="{}"/>
+ <text x="{:.1}" y="{:.1}" class="label">{}</text></g>
+ "#,
+                node.tactic,
                 x,
                 y,
                 node_width,

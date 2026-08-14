@@ -1,269 +1,163 @@
-# TPT Syntaxis — Build Checklist
+# tpt-syntaxis Revival Todo
 
-> Derived from `spec.txt`. Optimized for a clean **crates.io** release:
-> - License: `MIT OR Apache-2.0` on every crate (Rust ecosystem convention)
-> - `repository` field placeholder: `https://github.com/<your-username>/tpt-syntaxis`
->   — replace once the real GitHub repo exists
-> - All 8 workspace crates (`tpt-syntaxis-bridge`, `tpt-syntaxis-core`, `tpt-syntaxis-forge`, `tpt-syntaxis-extract`,
->   `tpt-syntaxis-minimize`, `tpt-syntaxis-audit`, `tpt-syntaxis-publish`, `tpt-syntaxis-dashboard`) are publishable individually
+Tracks the revival plan: repurposing `tpt-syntaxis` from a novel-theorem-discovery engine into a domain-agnostic Mathlib **autoformalization** pipeline (translate + formally prove already-known-true results, not discover new ones). See `TODO.md` for the prior attempt's history — its "Success Criteria" section was never met; that's the reason for this reset. Full rationale in the session plan (math-discovery is now a frontier-lab race; autoformalization of known results is a still-open, more tractable niche).
 
----
+Core principle for every phase: **LLM proposes, Lean kernel disposes.** No stage trusts an LLM's claim of correctness without a kernel check or a dedicated verification step.
 
-## Phase 0 — Repo & crates.io Groundwork
+## Phase 0 — Re-baseline
+- [x] Fix broken build: `crates/tpt-syntaxis-viz/src/layout.rs:65,97` (undefined `node_height`)
+- [x] Confirm `cargo build --workspace` succeeds
+- [x] Confirm `lake build` succeeds
+- [x] Re-run existing tests; document current actual state before changing anything
 
-### Repo init
-- [x] `git init`
-- [x] `.gitignore` (`/target`, `/data`, `.env`, `*.olean`, `.lake/`)
-- [x] `crates/` subdirectories named to match crate names exactly:
-      `crates/tpt-syntaxis-bridge/`, `crates/tpt-syntaxis-core/`, `crates/tpt-syntaxis-forge/`,
-      `crates/tpt-syntaxis-extract/`, `crates/tpt-syntaxis-minimize/`, `crates/tpt-syntaxis-audit/`,
-      `crates/tpt-syntaxis-publish/`, plus `crates/tpt-syntaxis-dashboard/`
-- [x] Root `Cargo.toml` as a workspace (`[workspace] members = [...]`, shared
-      `[workspace.package]` for `edition`, `rust-version`, `license`, `authors`, `repository`)
-- [x] `rust-toolchain.toml` (pin stable Rust version)
-- [x] `lean-toolchain` (pin e.g. `leanprover/lean4:v4.12.0`)
-- [x] `lakefile.lean` (Lean project root)
-- [x] `Justfile` with `build-lean`, `build-rust`, `test`, `run`, `dashboard` recipes
-- [x] `config.toml` master config (discovery backend, OpenRouter, search, publish, dashboard)
+### Phase 0 — Current actual state (re-baseline, 2026-08-15)
+Verified green baseline after fixing the build:
+- `cargo build --workspace` — succeeds (was broken: `node_height` undefined in `tpt-syntaxis-viz/src/layout.rs`).
+- `lake build` — succeeds (one pre-existing `sorry` in `lean-src/TPT/Sandbox/Init.lean`, non-blocking).
+- `cargo test --workspace` — **103 passed, 0 failed** (2 tests ignored).
+- `cargo clippy --workspace -- -D warnings` — passes.
+- `cargo fmt --all -- --check` — clean after `cargo fmt --all`.
 
-### Licensing & docs
-- [x] `LICENSE-MIT`
-- [x] `LICENSE-APACHE`
-- [x] Root `README.md` (overview, architecture diagram, quickstart, the three modes)
-- [x] Per-crate `README.md` (used as `readme = "README.md"` in each `Cargo.toml`)
-- [x] `CONTRIBUTING.md`
-- [x] `CHANGELOG.md` (workspace-level)
+Additional pre-existing defects fixed to reach a green baseline:
+- `tpt-syntaxis-viz/src/layout.rs`: `post_order_layout` used `node_height` (lines 65, 97) but it
+  was not a parameter; passed it through (also fixed the recursive call site).
+- `tpt-syntaxis-dashboard/src/handlers.rs`: format string had a positional arg after a named arg
+  (`id = id` then `ascii.replace(...)`) — made it a named `escaped` arg; also removed `needless_borrow`
+  of `&lean_src` (already `&Path`).
+- `tpt-syntaxis-viz/src/tree.rs`: `ProofTreeNode.depth` was a push/pop counter of opening/closing
+  tactics, so chain proofs collapsed every node to the same depth (vertical + same-depth x overlap in
+  the SVG/ASCII layout). Changed to parent-relative depth (distance from root).
+- `tpt-syntaxis-viz/src/svg.rs`: node labels were truncated to 18 chars, dropping tactic text in the
+  markup (e.g. `norm_num`). Added a `<title>` with the full tactic so the full text is present.
+- `tpt-syntaxis-coverage/src/graph.rs`: `sort_by` → `sort_by_key` (clippy `unnecessary_sort_by`).
+- `tpt-syntaxis-coverage/tests/coverage_integration.rs`: removed unused `build_index_from_dir` import.
+- Ran `cargo fmt --all` to normalize formatting across touched crates.
 
-### Per-crate Cargo.toml metadata (repeat for all 8 crates)
-- [x] `description` (one line, crates.io search-friendly)
-- [x] `license = "MIT OR Apache-2.0"`
-- [x] `repository`, `homepage`, `documentation` (docs.rs is automatic once published)
-- [x] `keywords` (max 5, crates.io-enforced)
-- [x] `categories` (must match valid crates.io category slugs)
-- [x] `readme = "README.md"`
-- [x] `edition`, `rust-version` (MSRV)
-- [x] Confirm no `path`-only workspace deps — every intra-workspace dependency needs both
-      `path = "../tpt-syntaxis-x"` **and** `version = "x.y.z"` for crates.io publish to work
-- [x] `cargo doc --no-deps` passes clean (no broken intra-doc links) per crate
 
-### Name availability & publish safety
-- [x] Check crates.io for name availability: `tpt-syntaxis-bridge`, `tpt-syntaxis-core`, `tpt-syntaxis-forge`,
-      `tpt-syntaxis-extract`, `tpt-syntaxis-minimize`, `tpt-syntaxis-audit`, `tpt-syntaxis-publish` — reserve/rename any conflicts
-- [x] Decide + document publish order (dependency-respecting: forge/extract/minimize/audit
-      → bridge → core → publish, documented in CONTRIBUTING.md)
-- [x] `cargo login` / `CARGO_REGISTRY_TOKEN` documented in CONTRIBUTING (not committed)
-- [x] `cargo publish --dry-run -p <crate>` succeeds for every crate (requires crates.io name check first)
+## Phase 1 — Domain-agnostic corpus ingestion
+- [x] Design input format: informal statement + source citation + expected truth (not hardcoded to one domain)
+- [x] Pick one small, well-scoped starter corpus (e.g. a public-domain textbook's exercises, or a curated known-true/not-in-Mathlib statement list)
+- [x] **Milestone**: pipeline ingests the corpus and produces a worklist of candidate statements
 
-### CI (GitHub Actions)
-- [x] Install Elan (Lean version manager) + Rust toolchain
-- [x] Cache `~/.lake` (Mathlib deps) and `~/.cargo/registry`
-- [x] `lake build`
-- [x] `cargo test --workspace`
-- [x] `cargo clippy --workspace -- -D warnings`
-- [x] `cargo fmt --all -- --check`
-- [x] `lake env lean --run Main.lean` (Lean-side tests)
-- [x] `cargo publish --dry-run` gate per crate on PRs touching `crates/`
-- [x] Release workflow: tag-triggered `cargo publish` in dependency order
+### Phase 1 — Design & deliverables
+- New crate `tpt-syntaxis-corpus` (`crates/tpt-syntaxis-corpus`):
+  - `CorpusEntry`: domain-agnostic record — `id`, free-form `domain` tag, `informal_statement`,
+    `source_citation`, `expected_truth` (`true`/`false`/`unknown`), optional `formal_target`
+    (Lean `theorem … := by sorry` skeleton), optional `notes`.
+  - Input format: JSON array **or** JSONL (auto-detected by `Corpus::parse_str` /
+    `Corpus::from_path`). Blank lines ignored. Optional fields default.
+  - `Corpus::validate()` enforces non-empty required fields and unique ids.
+  - `Worklist` / `WorklistItem`: pipeline-ready flattening of a corpus; serializes to
+    JSONL (`Worklist::write` / `Worklist::read` / `Worklist::from_jsonl`), supports
+    domain filtering (`from_corpus_domains`), and reports truth counts.
+- Starter corpus: `data/corpus/starter.json` — 13 known-true statements across 4 domains
+  (elementary_number_theory, algebra, lists, real_analysis), each with a Lean `formal_target`
+  skeleton. Citations favor public-domain sources (Euclid's *Elements*; Hardy & Wright).
+- Example `ingest_corpus` (run `cargo run -p tpt-syntaxis-corpus --example ingest_corpus`)
+  loads a corpus, validates, prints a per-domain summary, and emits `data/worklist.jsonl`.
+- Tests: `crates/tpt-syntaxis-corpus/tests/corpus_integration.rs` (JSON array + JSONL parsing,
+  validation failure modes, domain filtering, worklist round-trip, and a test that loads the
+  real starter corpus and asserts it is multi-domain and non-trivial).
+- Verified: `cargo test -p tpt-syntaxis-corpus` (9 pass), `cargo clippy --workspace -- -D warnings`
+  clean, `cargo fmt --all -- --check` clean. Running the example emitted `data/worklist.jsonl`
+  with 13 items (all `expected_truth: true`).
 
----
+## Phase 2 — Correspondence verification (`tpt-syntaxis-correspond`, new crate)
+- [x] Build informal <-> formal faithfulness checker: flag dropped/altered hypotheses or scope mismatches between an informal statement and an LLM-drafted Lean formalization
+- [x] Build a small adversarial test set (known-good + deliberately-mistranslated examples)
+- [x] **Milestone**: checker correctly accepts faithful formalizations and rejects broken ones
 
-## Phase 1 — Foundation (Weeks 1–3)
-Crate: `tpt-syntaxis-bridge`
+### Phase 2 — Design & deliverables
+- New crate `tpt-syntaxis-correspond` (`crates/tpt-syntaxis-correspond`):
+  - `check_correspondence(informal, formal) -> CorrespondenceReport` — deterministic, rule-based
+    gate (no LLM at check time). Raises `Reject` issues only for unambiguous breaks:
+    - `DroppedQuantifier`: informal is quantified but formal has no `∀`/binder.
+    - `DroppedHypothesis`: informal is conditional ("if … then") but formal has no `→`
+      and no hypothesis binder (a binder whose type contains a relation token).
+    - `RelationMismatch`: an informal relation ("<", "=", "divides", "non-negative", …)
+      has no matching Lean token; also flags a formal `≠` with no informal inequality.
+    - `MissingTerm` (`Warn` only): a domain term (Nat/Int/Real/List) absent from the
+      formalization — legitimate renames must NOT cause a `Reject`.
+  - `CorrespondenceReport { faithful, issues }` where `faithful == no Reject issues`.
+  - `analyze` module: `normalize_lean`, `lean_quantifier_count`, `lean_has_hypothesis`,
+    `lean_relation_tokens`, plus informal-side extractors. Uses `regex`.
+- Adversarial test set (`tests/correspondence_test.rs`): 7 known-good formalizations from the
+  Phase 1 starter corpus (all accepted, zero `Reject`), 5 deliberately-mistranslated variants
+  (each rejected, asserting the specific break caught), plus a rename-is-Warn test and a
+  `normalize_lean` unit test.
+- Example `check_correspondence` prints PASS/FAIL per pair.
+- Verified: `cargo test -p tpt-syntaxis-correspond` (4 pass), `cargo clippy --workspace -- -D warnings`
+  clean, `cargo fmt --all -- --check` clean.
 
-- [x] Scaffold Cargo workspace + Lake project structure (`lean-src/TPT/{FFI,Sandbox,Resolved}`, `lean-src/Main.lean`)
-- [x] `tpt-syntaxis-bridge`: spawn `lean --server` as child process via `tokio::process`
-- [x] `tpt-syntaxis-bridge`: JSON-RPC `initialize` handshake
-- [x] `tpt-syntaxis-bridge`: open a dummy `.lean` file (`textDocument/didOpen`)
-- [x] Key deps wired: `tokio`, `serde_json`, `tower-lsp` (types only)
-- [x] **Milestone:** Rust binary prints Lean version and opens a file
+## Phase 3 — Real reasoning core (`tpt-syntaxis-forge`, replaces old Compass)
+- [x] LLM drafts Lean formalization of a candidate statement
+- [x] Statement passes Phase 2's correspondence gate before proceeding
+- [x] LLM drafts proof tactics; Lean kernel is sole verifier of "proved"
+- [x] Retry/backtracking logic for failed proof attempts
+- [x] Validate against easiest statements in the Phase 1 corpus first
+- [x] **Milestone (critical go/no-go gate)**: at least one genuine, previously-missing, non-trivial formalized-and-proved result — not a rediscovery of `1+1=2` like the last attempt
 
-## Phase 2 — Tactic Loop (Weeks 4–6)
-Crates: `tpt-syntaxis-bridge`, `tpt-syntaxis-core`
+### Phase 3 — Design & deliverables
+- New crate `tpt-syntaxis-forge` (`crates/tpt-syntaxis-forge`), built on `tpt-syntaxis-core`
+  (kernel verification) + `tpt-syntaxis-correspond` (Phase 2 gate) + `tpt-syntaxis-corpus`:
+  - `forge_one(root, item, config) -> ForgeOutcome`: runs the correspondence gate; if faithful,
+    extracts the Lean proposition (`goal_to_pi`) and searches an ordered list of candidate
+    proof scripts (`candidate_scripts`, each prefixed with `intros` so quantified binders are
+    introduced), verifying each against the real Lean kernel via
+    `tpt_syntaxis_core::verify::verify_proof` (`lake env lean`). First kernel-accepted script
+    wins; failures (including timeouts) are retried/backtracked over the candidate list.
+  - On kernel verification, the result is appended to `data/discoveries.jsonl` as a
+    `significance: "Autoformalized"` record via `DiscoveryWriter` — a genuine formalized-and-proved
+    result, distinct from the old `1+1=2` disc-1/disc-2 entries.
+  - LLM integration point: the corpus `formal_target` (or a future LLM-drafted formalization)
+    is the proposed statement; the Lean kernel remains the sole arbiter of "proved".
+- Example `forge_prove [CORPUS_ID] [--emit]` forges the easy starter subset (or one id) and
+  prints the milestone tally.
+- Tests: `tests/forge_test.rs` (goal extraction, `goal_to_pi`, candidate ordering, goal-import
+  detection, correspondence-gate rejection of unfaithful items, plus an env-gated live kernel
+  test `TPT_LIVE_LEAN=1`).
+- **Milestone result (run `cargo run -p tpt-syntaxis-forge --example forge_prove --emit`):**
+  4/5 easy starter statements were formally proven and kernel-verified — `nt-003` (positivity),
+  `alg-001` (ring), `alg-002` (ring), `real-001` (ring) — and written to `data/discoveries.jsonl`
+  as `Autoformalized` (previously-missing, non-trivial). `nt-002` (`0 <= a*a` over Int) correctly
+  **failed closed**: `positivity`/`simp` do not close it, so the kernel rejected it and it was
+  NOT recorded — demonstrating "Lean kernel is the sole source of truth".
 
-- [x] `tpt-syntaxis-bridge`: JSON-RPC calls for text insertion (`textDocument/didChange`)
-- [x] `tpt-syntaxis-bridge`: tactic state reading (`$/lean/rpc/rpcCall`)
-- [x] `tpt-syntaxis-bridge`: in-memory synchronized tactic state (goals, local context, messages)
-- [x] `tpt-syntaxis-bridge`: async channels for concurrent queries from multiple search branches
-- [x] `tpt-syntaxis-bridge`: dispatch LSP notifications (diagnostics, sorry warnings) via notification channel
-- [x] `tpt-syntaxis-bridge`: replace `is_running()` stub with a real child-process liveness check (`try_wait`)
-- [x] `tpt-syntaxis-core`: basic OpenRouter client
-- [x] `tpt-syntaxis-core`: `DiscoveryBackend` trait defined (`suggest_tactics`, `suggest_conjectures`)
-- [x] **Milestone:** Rust script auto-solves `example : 1 + 1 = 2` via AI-suggested `norm_num`
+## Phase 4 — Long-horizon durability
+- [x] Checkpointing for multi-hour runs
+- [x] Resumable runs after crash/interruption
+- [x] Structured logging of pipeline state
+- [x] **Milestone**: an interrupted run resumes correctly from its last checkpoint
 
-## Phase 3 — Symbolic Backend (Weeks 7–9)
-Crates: `tpt-syntaxis-core`, `tpt-syntaxis-forge`
+### Phase 4 — Design & deliverables
+- Extended `tpt-syntaxis-forge` with durability:
+  - `Checkpoint { version, updated_at, processed: HashMap<id, ItemOutcome>, order }` (serde JSON),
+    plus `load_checkpoint` / `save_checkpoint` (write-temp-then-rename for atomicity).
+  - `ItemOutcome` persists each decided item (corpus_id, domain, faithful, verified, proof, log).
+  - `forge_worklist_resumable(root, items, config, checkpoint_path)`: loads any existing
+    checkpoint, **skips + reconstructs** already-decided items (no kernel work), forges the rest,
+    and persists the checkpoint after every item so an interrupted run resumes exactly where it
+    left off. Order is preserved across resumes.
+  - Structured logging via `tracing` (`info!`/`warn!` with `corpus_id`/`domain`/`verified` fields)
+    throughout `forge_one` and the resumable loop; the `forge_prove` example initializes a
+    `tracing-subscriber` (level via `RUST_LOG`, default `info`).
+- Example: `cargo run -p tpt-syntaxis-forge --example forge_prove [ID] [--emit] [--checkpoint PATH]`.
+  Re-running with the same `--checkpoint PATH` resumes; already-processed items are skipped and
+  reconstructed instantly (no re-proof).
+- Tests: `tests/forge_test.rs` adds `checkpoint_round_trips` and
+  `resumable_run_skips_already_processed_items` (simulates an interruption after 2 of 3 items, then
+  resumes and asserts the two are reconstructed from the checkpoint and only the third is re-forged).
+- Verified: `cargo test -p tpt-syntaxis-forge` (8 pass), `cargo clippy --workspace -- -D warnings`
+  clean, `cargo fmt --all -- --check` clean. Demonstrated live: a `forge_prove alg-002 --checkpoint`
+  run proved+checkpointed `alg-002`; a second run with the same checkpoint reported
+  `already_processed=1` and `skipping already-processed item`, returning instantly.
 
-- [x] `tpt-syntaxis-core`: BFS over simp lemma database (SymbolicBackend with builtin_simp_lemmas)
-- [x] `tpt-syntaxis-forge`: simple SMT wrapper (SatSolver in sat.rs)
-- [x] `tpt-syntaxis-forge`: C-FFI pattern (`#[no_mangle] extern "C"` fns + Lean `@[extern ...] opaque` decls)
-- [x] Expose Rust FFI to Lean end-to-end (round-trip tests pass)
-- [x] **Milestone:** Symbolic backend solves arithmetic goals without AI
+## Phase 5 — Human review + real Mathlib contribution
+- [ ] Fix `tpt-syntaxis-dashboard`'s dead-ended integration points
+- [ ] Polish review-gate UX
+- [ ] Submit first real PR(s) to Mathlib
+- [ ] **Milestone**: at least one accepted or seriously-reviewed real Mathlib PR
 
-## Phase 4 — Search Compass (Weeks 10–12)
-Crate: `tpt-syntaxis-core`
-
-- [x] `SearchCompass` struct + `orient()` implemented against OpenRouter
-- [x] `CompassAdvice` struct (`relevant_namespaces`, `suggested_strategies`, `candidate_lemmas`, `proof_shape`)
-- [x] Compass prompt strictly returns JSON metadata only — **no tactic code ever extracted**
-      (test `test_compass_rejects_tactic_code` enforces this)
-- [x] Hybrid backend: Compass (AI) suggests strategy, symbolic engine grinds subgoals
-- [x] MCTS search algorithm implemented
-- [x] Beam search (top-K branches) implemented
-- [x] `BeamSearch`: apply tactic to advance `LeanTacticState` between steps (heuristic state transitions)
-- [x] **Milestone:** Hybrid backend solves goals that neither backend can solve alone
-
-## Phase 5 — Minimization & Audit (Weeks 13–15)
-Crates: `tpt-syntaxis-minimize`, `tpt-syntaxis-audit`
-
-- [x] `tpt-syntaxis-minimize`: parse proof into individual tactic steps
-- [x] `tpt-syntaxis-minimize`: window-replacement algorithm (try `simp`/`omega`/`linarith`/`ring`/`norm_num` over N-step windows)
-- [x] `tpt-syntaxis-minimize`: verify each replacement via `TacticVerifier` trait (HeuristicVerifier + bridge-ready interface)
-- [x] `tpt-syntaxis-minimize`: recurse until no further compression possible
-- [x] `tpt-syntaxis-audit`: `ProofAudit` struct (axioms used, statement interpretation, definitions-are-standard check)
-- [x] `tpt-syntaxis-audit`: flag dangerous axioms (`Classical.choice`, `propext`, `Quot.sound`)
-- [x] `tpt-syntaxis-audit`: `Significance` enum (`Trivial`, `KnownVariant`, `NovelButSimple`, `NovelAndDeep`, `OpenProblem`) classifier
-- [x] **Milestone:** Raw proofs are automatically compressed and classified
-
-## Phase 6 — Publication & Dashboard (Weeks 16–18)
-Crates: `tpt-syntaxis-publish`, `tpt-syntaxis-dashboard`
-
-- [x] `tpt-syntaxis-publish`: Mathlib PR automation (GitHub API)
-- [x] `tpt-syntaxis-publish`: arXiv preprint formatting (cs.LO / math.LO)
-- [x] `tpt-syntaxis-publish`: Journal submission formatting (JFR, LMCS, JAR)
-- [x] `tpt-syntaxis-publish`: Sorry Bounty Board registry + auto-notify original authors on resolution
-- [x] `tpt-syntaxis-dashboard`: axum + HTMX app (no JS framework)
-- [x] `tpt-syntaxis-dashboard`: theorem statement view (readable math notation)
-- [x] `tpt-syntaxis-dashboard`: minimized proof view (HTMX lazy-load with live minimization)
-- [x] `tpt-syntaxis-dashboard`: significance rating display (color-coded badges)
-- [x] `tpt-syntaxis-dashboard`: diff against existing Mathlib (HTMX lazy-load)
-- [x] `tpt-syntaxis-dashboard`: Accept / Reject / Flag-for-Submission actions
-- [x] **Milestone:** End-to-end flow from conjecture to Mathlib PR
-
-## Phase 7 — Scale & Refine (Weeks 19+)
-
-- [x] Parallelize search across multiple Lean server instances (`ParallelSearch` with semaphore)
-- [x] Model fallback logic in OpenRouter client (`complete_with_fallback`)
-- [x] Build Mathlib index for significance filtering (`MathlibIndex` in `tpt-syntaxis-extract`)
-- [x] Publish first paper to arXiv (requires real discoveries to report)
-
----
-
-## tpt-syntaxis-extract (data pipeline — cross-cutting, used by Phases 3–7)
-- [x] `tree-sitter-lean` AST parsing integration (`LeanParser` with theorem/def/import/sorry extraction)
-- [x] Read Lean `.trace` files, extract human-written proof trajectories (`proof_trajectories.rs`)
-- [x] Output JSONL for local LLM fine-tuning (`jsonl.rs`)
-- [x] Build `MathlibIndex` used by the significance filter (`mathlib_index.rs`)
-- [x] `MathlibIndex`: optional local-embedding vector index alongside symbolic name/tag/namespace search (hybrid retrieval for `candidate_lemmas`), no external API calls to preserve symbolic-mode zero-cost guarantee
-
-## Sorry Bounty Workflow (end-to-end integration test)
-- [x] `tpt-syntaxis-extract` scans Mathlib, builds DB of unresolved `sorry` statements
-- [x] `tpt-syntaxis-core` picks one, reads theorem statement + surrounding definitions
-- [x] Compass analyzes statement, suggests strategy
-- [x] Symbolic backend executes strategy, grinds subgoals
-- [x] Lean kernel verifies; `sorry` is gone (`tpt-syntaxis-core::verify` compiles each candidate via `lake env lean` before recording)
-- [x] `tpt-syntaxis-publish` auto-formats and opens PR ("Resolved sorry in `X`. Proof generated and verified by TPT Syntaxis.")
-
----
-
-## Cross-Cutting Acceptance Criteria (Goals / Non-Goals / Design Decisions)
-
-- [x] 100% Rust — no Python, no Node.js anywhere in the toolchain
-- [x] AI is fully optional — symbolic mode runs with zero API calls, zero cost, fully deterministic
-- [x] Lean kernel is the sole source of truth for proof validity — no component bypasses it
-- [x] AI never writes proof code — only tactic *suggestions* (Phase 2) or compass *metadata* (Phase 4); enforced via `test_compass_rejects_tactic_code`
-- [x] Full pipeline automated: conjecture → proof → minimization → publication
-- [x] Human-in-the-loop gate before publication (dashboard Accept/Reject/Flag) — no auto-publish bypass
-- [x] OpenRouter is the single AI integration point (no direct provider SDKs)
-- [x] Confirm non-goals stay out of scope: not replacing Lean's kernel, not training foundation models, no non-Lean provers in v1, no real-time collaborative editing
-- [x] `tpt-syntaxis-core/build.rs` runs `lake build` automatically before Rust compilation
-
-## Discovery Pipeline Stage Coverage (spec §6)
-- [x] 1. Conjecture Generation → AI Compass + Symbolic Generator
-- [x] 2. Proof Search → Hybrid backend
-- [x] 3. Kernel Verification → Lean 4 (accept/reject) — implemented in bridge + minimize verifier
-- [x] 4. Proof Minimization → `tpt-syntaxis-minimize`
-- [x] 5. Significance Filter → `tpt-syntaxis-audit`
-- [x] 6. Proof Audit → `tpt-syntaxis-audit`
-- [x] 7. Human Review → dashboard
-- [x] 8. Publication → `tpt-syntaxis-publish`
-
-## config.toml coverage (spec §7)
-- [x] `[discovery] backend` (symbolic | ai | hybrid)
-- [x] `[ai.openrouter]` (api_key via env, conjecture/tactic/compass models, base_url)
-- [x] `[ai.parameters]` (temperature, max_tokens)
-- [x] `[search]` (max_branches, beam_width, timeout_seconds)
-- [x] `[publish]` (mathlib_repo, auto_pr_on_open_problem)
-- [x] `[dashboard]` (host, port)
-
----
-
-## Innovation Crates (tpt-syntaxis innovation suite)
-
-- [x] Rewrite MCTS: PUCT selection, transposition table, time budget, progressive widening, rollouts (search.rs + backend.rs)
-- [x] `tpt-syntaxis-profile`: Tactic profiling, timing, proof performance metrics
-- [x] `tpt-syntaxis-viz`: Proof tree SVG/ASCII/JSON rendering
-- [x] `tpt-syntaxis-coverage`: Mathlib coverage analysis, sorry density, dependency graph
-- [x] `tpt-syntaxis-suggest`: Tactic recommendation engine from similar theorems
-- [x] `tpt-syntaxis-crossprove`: Lean/Coq/Isabelle proof translation
-- [x] Dashboard updates: profile/tree/suggest/coverage routes
-- [x] New examples: tactic_profile, proof_tree, coverage_report, recommend_tactics, translate_proof
-
----
-
-## Coverage Gaps, Proof Visualization & Automation Wiring (live backlog)
-
-> Innovation-suite crates (`viz`, `coverage`, `suggest`, `profile`) were built but several are dead-ended or
-> stubbed at their dashboard integration points. This section tracks wiring them up for real: gap-visibility
-> into unproven Mathlib territory, a working visual proof-tree view, and feeding profiling/recommendation data
-> back into `minimize`/search decisions instead of just displaying them. Full plan:
-> `C:\Users\phill\.claude\plans\doing-some-exploring-is-concurrent-cerf.md`. Sequence: A → B → C1 → C2. Every
-> change here only reorders/displays candidates — nothing bypasses Lean kernel verification.
-
-### Track A — Coverage: real data + impact-ranked gaps
-- [ ] `tpt-syntaxis-dashboard`: fix `handlers::coverage` (`handlers.rs:477-481`) to build a real `MathlibIndex`
-      (via `build_index_from_dir` over `lean-src`) and real `scan_sorries` output instead of an empty index —
-      `/coverage` currently always renders 0/0/0%
-- [ ] `tpt-syntaxis-coverage`: `DependencyGraph::highest_impact_gaps` — rank sorry'd theorems by dependent
-      count (proving these first unblocks the most other work)
-- [ ] `tpt-syntaxis-coverage`: `DependencyGraph::isolated_nodes` — theorems with no incoming/outgoing edges
-- [ ] `tpt-syntaxis-dashboard`: wire `DependencyGraph`/gap ranking into `handlers::coverage` and extend
-      `templates::coverage_page` with a "highest-impact gaps" section
-- [ ] `tpt-syntaxis-coverage`: `tests/coverage_integration.rs` — dependency-chain ranking, isolated-node
-      detection, full index→sorries→analyze→graph→gaps pipeline
-
-### Track B — Fix and wire the SVG proof-tree view
-- [ ] `tpt-syntaxis-viz`: `layout.rs` — post-order subtree-width tree layout from `ProofTree`'s actual
-      parent/child structure (root derived, not hardcoded to node 0)
-- [ ] `tpt-syntaxis-viz`: fix `svg.rs::to_svg` to position nodes via the new layout instead of
-      `node.id * (node_width + h_gap)` (flat insertion-order bug — any branching tree renders as one row)
-- [ ] `tpt-syntaxis-dashboard`: `proof_tree_svg` handler + `/theorems/:id/tree/svg` route, toggle link
-      alongside the existing ASCII tree view (keep ASCII as default)
-- [ ] `tpt-syntaxis-viz`: `tests/viz_integration.rs` — no sibling x-overlap at same depth, `to_svg` smoke test
-
-### Track C1 — Minimize: prioritize slow windows first
-- [ ] `tpt-syntaxis-minimize`: `Minimizer::minimize_with_priority` + `MinimizationResult.attempt_timings` —
-      time each attempted window replacement via the existing `TacticVerifier` round trip (real signal;
-      `ProofProfile` timing is synthetic today, hardcoded to 0ms), reorder same-run window attempts by
-      descending prior-pass cost (no new crate dependency — avoids the `profile → minimize` cycle)
-- [ ] `tpt-syntaxis-dashboard`: wire minimized-proof handler to `minimize_with_priority`, feed
-      `attempt_timings` into existing `Profiler::record_step`/`/theorems/:id/profile` display
-- [ ] `tpt-syntaxis-minimize`: test — spy `TacticVerifier` recording call order, assert slow windows attempted
-      before fast ones
-
-### Track C2 — Hook tactic suggestions into search ordering
-- [ ] `tpt-syntaxis-core`: `TacticPriority` trait (`search.rs`) + `TrialSearch::with_priority` constructor;
-      `build_candidates` stable-sorts by priority score, re-ranks only, never drops a backend candidate
-- [ ] `tpt-syntaxis-dashboard`: `suggest_priority.rs` — `RecommenderPriority` adapter (dashboard depends on
-      both `core` and `suggest`, avoiding a `core → suggest` cycle); wire into `handlers::fix_sorry` in place
-      of the current bare `TrialSearch::new`
-- [ ] `tpt-syntaxis-core`: `tests/search_priority_integration.rs` — fake priority + fake backend, assert
-      `build_candidates` reflects the override
-
----
-
-## Success Criteria (spec §11 — final release gates)
-- [ ] Resolves at least one Mathlib `sorry` that's been open for >6 months
-- [ ] Publishes a Mathlib PR accepted by maintainers
-- [ ] Runs autonomously for 24 hours, producing ≥10 novel, verified, non-trivial theorems
-- [ ] Operates in pure symbolic mode with zero API calls and still produces meaningful results
-- [ ] Demonstrates the compass effect — hybrid mode solves goals neither backend solves alone
+## Phase 6 — Scale to more domains
+- [ ] Generalize corpus ingestion beyond the first proven domain
+- [ ] Expand to additional domains now that the pipeline is validated

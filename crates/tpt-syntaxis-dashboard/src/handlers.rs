@@ -416,9 +416,9 @@ pub async fn proof_tree(
     let tree = tpt_syntaxis_viz::ProofTree::from_tactic_proof(&proof);
     let ascii = tree.to_ascii();
     Ok(Html(format!(
-        r#"<div style="margin-bottom:0.75rem"><a href="/theorems/{id}/tree/svg" target="_blank" style="color:#38bdf8;font-size:0.85rem">View SVG proof tree →</a></div><pre style="font-family:monospace;font-size:0.85rem;color:#e2e8f0;white-space:pre-wrap">{}</pre>"#,
+        r#"<div style="margin-bottom:0.75rem"><a href="/theorems/{id}/tree/svg" target="_blank" style="color:#38bdf8;font-size:0.85rem">View SVG proof tree →</a></div><pre style="font-family:monospace;font-size:0.85rem;color:#e2e8f0;white-space:pre-wrap">{escaped}</pre>"#,
         id = id,
-        ascii.replace('<', "&lt;").replace('>', "&gt;")
+        escaped = ascii.replace('<', "&lt;").replace('>', "&gt;")
     )))
 }
 
@@ -492,8 +492,8 @@ pub async fn tactic_suggestions(
 
 pub async fn coverage() -> impl IntoResponse {
     let lean_src = StdPath::new("lean-src");
-    let index = tpt_syntaxis_extract::build_index_from_dir(&lean_src);
-    let sorries = tpt_syntaxis_extract::scan_sorries(&lean_src).unwrap_or_default();
+    let index = tpt_syntaxis_extract::build_index_from_dir(lean_src);
+    let sorries = tpt_syntaxis_extract::scan_sorries(lean_src).unwrap_or_default();
     let analyzer = tpt_syntaxis_coverage::CoverageAnalyzer::new(&index, sorries);
     let report = analyzer.analyze();
     let graph = tpt_syntaxis_coverage::DependencyGraph::from_index(&index);

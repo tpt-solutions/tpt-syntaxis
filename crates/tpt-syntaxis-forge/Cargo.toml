@@ -1,6 +1,6 @@
 [package]
 name = "tpt-syntaxis-forge"
-description = "High-performance Rust math FFI (SMT, linear algebra, number theory) for Lean 4"
+description = "Autoformalization reasoning core: correspondence gate + Lean-kernel-verified proofs"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,13 +9,19 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 documentation = "https://docs.rs/tpt-syntaxis-forge"
-readme = "README.md"
-keywords = ["smt", "ffi", "lean4", "mathematics", "linear-algebra"]
-categories = ["mathematics", "development-tools"]
-
-[lib]
-crate-type = ["lib", "cdylib"]
+keywords = ["autoformalization", "mathlib", "lean4", "proof", "kernel"]
+categories = ["mathematics"]
 
 [dependencies]
+tpt-syntaxis-core = { path = "../tpt-syntaxis-core", version = "0.1.0" }
+tpt-syntaxis-correspond = { path = "../tpt-syntaxis-correspond", version = "0.1.0" }
+tpt-syntaxis-corpus = { path = "../tpt-syntaxis-corpus", version = "0.1.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+
+[dev-dependencies]
+tokio = { workspace = true }

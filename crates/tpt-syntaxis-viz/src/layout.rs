@@ -12,7 +12,13 @@ impl ProofTree {
     /// Compute post-order subtree-width layout.
     /// Each node is centered above its children; leaf nodes get unit width.
     /// Returns a Vec<NodeLayout> indexed by node id.
-    pub fn compute_layout(&self, node_width: f64, node_height: f64, h_gap: f64, v_gap: f64) -> Vec<NodeLayout> {
+    pub fn compute_layout(
+        &self,
+        node_width: f64,
+        node_height: f64,
+        h_gap: f64,
+        v_gap: f64,
+    ) -> Vec<NodeLayout> {
         let root = self.find_root();
         let mut layouts = vec![
             NodeLayout {
@@ -23,10 +29,14 @@ impl ProofTree {
             };
             self.nodes.len()
         ];
-        self.post_order_layout(root, &mut layouts, node_width, h_gap, v_gap);
+        self.post_order_layout(root, &mut layouts, node_width, node_height, h_gap, v_gap);
 
         // Shift so the leftmost edge is at 0
-        if let Some(min_x) = layouts.iter().map(|l| l.x).min_by(|a, b| a.partial_cmp(b).unwrap()) {
+        if let Some(min_x) = layouts
+            .iter()
+            .map(|l| l.x)
+            .min_by(|a, b| a.partial_cmp(b).unwrap())
+        {
             for layout in &mut layouts {
                 layout.x -= min_x;
             }
@@ -52,6 +62,7 @@ impl ProofTree {
         node_id: usize,
         layouts: &mut Vec<NodeLayout>,
         node_width: f64,
+        node_height: f64,
         h_gap: f64,
         v_gap: f64,
     ) -> f64 {
@@ -72,7 +83,14 @@ impl ProofTree {
         let mut child_layouts: Vec<(usize, f64)> = Vec::new();
         for &child_id in &node.children {
             if child_id < self.nodes.len() {
-                let w = self.post_order_layout(child_id, layouts, node_width, h_gap, v_gap);
+                let w = self.post_order_layout(
+                    child_id,
+                    layouts,
+                    node_width,
+                    node_height,
+                    h_gap,
+                    v_gap,
+                );
                 child_layouts.push((child_id, w));
             }
         }

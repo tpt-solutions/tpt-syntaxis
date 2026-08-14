@@ -281,12 +281,17 @@ just dashboard
 | [`tpt-syntaxis-coverage`](crates/tpt-syntaxis-coverage) | Mathlib coverage analysis | `CoverageAnalyzer`, `DependencyGraph` |
 | [`tpt-syntaxis-suggest`](crates/tpt-syntaxis-suggest) | Tactic recommendation engine | `Recommender`, `Recommendation` |
 | [`tpt-syntaxis-crossprove`](crates/tpt-syntaxis-crossprove) | Lean/Coq/Isabelle translation | `CrossProver`, `TacticTranslator` |
+| [`tpt-syntaxis-corpus`](crates/tpt-syntaxis-corpus) | Domain-agnostic corpus ingestion (input format + worklist) | `Corpus`, `CorpusEntry`, `ExpectedTruth`, `Worklist`, `WorklistItem` |
+| [`tpt-syntaxis-correspond`](crates/tpt-syntaxis-correspond) | Informal <-> formal faithfulness gate (correspondence verification) | `check_correspondence`, `CorrespondenceReport`, `FaithfulnessIssue`, `IssueKind` |
+| [`tpt-syntaxis-forge`](crates/tpt-syntaxis-forge) | Autoformalization reasoning core (correspondence gate + Lean-kernel-verified proofs) | `forge_one`, `forge_worklist`, `ForgeOutcome`, `ForgeConfig`, `candidate_scripts`, `extract_goal`, `goal_to_pi` |
 
 ### Crate Dependency Graph
 
 ```
 tpt-syntaxis-crossprove (standalone)
-tpt-syntaxis-forge (standalone)
+tpt-syntaxis-corpus (standalone)
+tpt-syntaxis-correspond (standalone)
+tpt-syntaxis-forge -> tpt-syntaxis-core, tpt-syntaxis-correspond, tpt-syntaxis-corpus
 tpt-syntaxis-extract (standalone)
     ↓
 tpt-syntaxis-minimize → tpt-syntaxis-bridge

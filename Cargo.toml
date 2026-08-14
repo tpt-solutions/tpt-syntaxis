@@ -15,6 +15,9 @@ members = [
     "crates/tpt-syntaxis-coverage",
     "crates/tpt-syntaxis-suggest",
     "crates/tpt-syntaxis-crossprove",
+    "crates/tpt-syntaxis-corpus",
+    "crates/tpt-syntaxis-correspond",
+    "crates/tpt-syntaxis-forge",
 ]
 
 [workspace.package]
@@ -63,4 +66,6 @@ tpt-syntaxis-minimize = { path = "crates/tpt-syntaxis-minimize" }
 tpt-syntaxis-profile = { path = "crates/tpt-syntaxis-profile" }
 tpt-syntaxis-suggest = { path = "crates/tpt-syntaxis-suggest" }
 tpt-syntaxis-viz = { path = "crates/tpt-syntaxis-viz" }
+tpt-syntaxis-corpus = { path = "crates/tpt-syntaxis-corpus" }
+tpt-syntaxis-correspond = { path = "crates/tpt-syntaxis-correspond" }
 tokio = { workspace = true }

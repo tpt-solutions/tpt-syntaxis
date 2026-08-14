@@ -825,27 +825,41 @@ pub fn coverage_page(
     let gaps_html: String = if gaps.is_empty() {
         r#"<div style="color:#94a3b8;padding:0.5rem 0">No dependency data — index has no imports.</div>"#.to_string()
     } else {
-        gaps.iter().map(|g| {
-            let deps_list: String = g.dependents.iter().map(|d| {
-                format!(r#"<span class="dep-tag" title="{}">{}</span>"#, d, d)
-            }).collect::<Vec<_>>().join(" ");
-            format!(
-                r#"<div class="gap-row">
+        gaps.iter()
+            .map(|g| {
+                let deps_list: String = g
+                    .dependents
+                    .iter()
+                    .map(|d| format!(r#"<span class="dep-tag" title="{}">{}</span>"#, d, d))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                format!(
+                    r#"<div class="gap-row">
 <span class="gap-name">{}</span>
 <span class="gap-count">{}</span>
 <div class="gap-deps">{}</div>
 </div>"#,
-                g.theorem, g.dependent_count, deps_list
-            )
-        }).collect::<Vec<_>>().join("\n")
+                    g.theorem, g.dependent_count, deps_list
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     };
 
     let isolated_html: String = if isolated.is_empty() {
-        r#"<div style="color:#94a3b8;padding:0.5rem 0">No isolated theorems found.</div>"#.to_string()
+        r#"<div style="color:#94a3b8;padding:0.5rem 0">No isolated theorems found.</div>"#
+            .to_string()
     } else {
-        isolated.iter().map(|n| {
-            format!(r#"<div class="gap-row"><span class="gap-name">{}</span></div>"#, n)
-        }).collect::<Vec<_>>().join("\n")
+        isolated
+            .iter()
+            .map(|n| {
+                format!(
+                    r#"<div class="gap-row"><span class="gap-name">{}</span></div>"#,
+                    n
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     };
 
     format!(
