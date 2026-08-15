@@ -1,15 +1,22 @@
-//! Lightweight, dependency-free (only `regex`) text analysis used by the
+﻿//! Lightweight, dependency-free (only `regex`) text analysis used by the
 //! correspondence checker.
 //!
 //! These heuristics deliberately trade completeness for precision: a faithful
 //! formalization must never be flagged `Reject`, while a clearly broken one
 //! (dropped quantifier, altered relation, dropped conditional) must be.
+//!
+//! The relation and term maps can be extended at runtime via
+//! [`extend_relation_map`] and [`extend_term_map`], allowing downstream
+//! crates or configuration files to add domain-specific phrases without
+//! modifying this crate.
 
 use regex::Regex;
+use std::collections::HashMap;
+use std::sync::{LazyLock, RwLock};
 
 /// Map natural-language relation phrases to the Lean token that must appear in
 /// the formalization for it to be faithful.
-const RELATION_MAP: &[(&str, &[&str])] = &[
+const BUILTIN_RELATION_MAP: &[(&str, &[&str])] = &[
     ("less than or equal", &["<=", "≤"]),
     ("greater than or equal", &[">=", "≥"]),
     ("strictly less than", &["<"]),
@@ -24,10 +31,26 @@ const RELATION_MAP: &[(&str, &[&str])] = &[
     ("equal to", &["="]),
     ("is equal to", &["="]),
     ("divides", &["∣", "dvd"]),
+    ("congruent", &["≡", "Congruent"]),
+    ("coprime", &["Nat.Coprime", "Int.gcd"]),
+    ("prime", &["Nat.Prime", "Int.prime"]),
+    ("factor", &["∣", "dvd"]),
+    ("multiple", &["∣", "dvd"]),
+    ("square", &["^ 2", "pow_two"]),
+    ("cube", &["^ 3", "pow_three"]),
+    ("power", &["^", "pow"]),
+    ("root", &["Real.sqrt", "Nat.sqrt"]),
+    ("absolute value", &["abs", "|", "Int.abs", "Nat.abs"]),
+    ("modulo", &["%", "mod", "Nat.mod", "Int.emod"]),
+    ("remainder", &["%", "mod", "Nat.mod", "Int.emod"]),
+    ("factorial", &["Nat.factorial", "factorial"]),
+    ("binomial", &["Nat.choose", "choose"]),
+    ("permutation", &["perm", "Equiv"]),
+    ("combination", &["choose", "Nat.choose"]),
 ];
 
 /// Map natural-language domain terms to the Lean identifier that should appear.
-const TERM_MAP: &[(&str, &[&str])] = &[
+const BUILTIN_TERM_MAP: &[(&str, &[&str])] = &[
     ("natural number", &["Nat"]),
     ("naturals", &["Nat"]),
     ("integer", &["Int"]),
@@ -35,8 +58,122 @@ const TERM_MAP: &[(&str, &[&str])] = &[
     ("real number", &["Real"]),
     ("reals", &["Real"]),
     ("list", &["List"]),
+    ("sequence", &["List", "Seq"]),
+    ("set", &["Set", "Finset"]),
+    ("function", &["Function", "→"]),
+    ("map", &["Map", "Function"]),
+    ("group", &["Group", "AddGroup", "MulGroup"]),
+    ("ring", &["Ring", "Semiring"]),
+    ("field", &["Field", "DivisionRing"]),
+    ("vector space", &["Module", "VectorSpace"]),
+    ("matrix", &["Matrix"]),
+    ("polynomial", &["Polynomial"]),
+    ("ideal", &["Ideal"]),
+    ("topology", &["TopologicalSpace", "Topology"]),
+    ("metric space", &["MetricSpace", "Dist"]),
+    ("normed space", &["NormedSpace", "Norm"]),
+    ("inner product", &["InnerProductSpace", "⟪", "⟫"]),
+    ("derivative", &["deriv", "HasDerivAt"]),
+    ("integral", &["integral", "intervalIntegral"]),
+    ("limit", &["Filter.Tendsto", "tendsto"]),
+    ("continuity", &["Continuous", "ContinuousAt"]),
+    ("differentiability", &["Differentiable", "HasDerivAt"]),
+    ("series", &["Summable", "TSum"]),
+    ("sum", &["∑", "Finset.sum"]),
+    ("product", &["∏", "Finset.prod"]),
+    ("union", &["∪", "Set.union", "Finset.union"]),
+    ("intersection", &["∩", "Set.inter", "Finset.inter"]),
+    ("subset", &["⊆", "Set.Subset"]),
+    ("superset", &["⊇", "Set.Subset"]),
+    ("cardinality", &["Finset.card", "Set.Infinite", "Cardinal"]),
+    ("finite", &["Finset", "Set.Finite"]),
+    ("infinite", &["Set.Infinite", "Infinite"]),
+    ("countable", &["Countable", "Encodable"]),
+    ("order", &["Preorder", "PartialOrder", "LinearOrder"]),
+    ("lattice", &["Lattice", "Sup", "Inf"]),
+    ("boolean algebra", &["Bool", "BooleanAlgebra"]),
+    ("probability", &["Probability", "MeasureTheory"]),
+    ("expectation", &["Expectation", "Integral"]),
+    ("variance", &["Variance"]),
+    ("random variable", &["RandomVariable", "MeasureTheory"]),
 ];
 
+// Thread-safe, lazily-initialized maps that can be extended at runtime.
+static RELATION_MAP: LazyLock<RwLock<HashMap<String, Vec<String>>>> = LazyLock::new(|| {
+    let mut map = HashMap::new();
+    for (phrase, tokens) in BUILTIN_RELATION_MAP {
+        map.insert(phrase.to_string(), tokens.iter().map(|s| s.to_string()).collect());
+    }
+    RwLock::new(map)
+});
+
+static TERM_MAP: LazyLock<RwLock<HashMap<String, Vec<String>>>> = LazyLock::new(|| {
+    let mut map = HashMap::new();
+    for (phrase, tokens) in BUILTIN_TERM_MAP {
+        map.insert(phrase.to_string(), tokens.iter().map(|s| s.to_string()).collect());
+    }
+    RwLock::new(map)
+});
+
+/// Extend the relation map with additional phrase → Lean token mappings.
+/// This is idempotent: duplicate phrases are overwritten with the new tokens.
+pub fn extend_relation_map(extra: &[(&str, &[&str])]) {
+    let mut map = RELATION_MAP.write().unwrap();
+    for (phrase, tokens) in extra {
+        map.insert(phrase.to_string(), tokens.iter().map(|s| s.to_string()).collect());
+    }
+}
+
+/// Extend the term map with additional phrase → Lean token mappings.
+/// This is idempotent: duplicate phrases are overwritten with the new tokens.
+pub fn extend_term_map(extra: &[(&str, &[&str])]) {
+    let mut map = TERM_MAP.write().unwrap();
+    for (phrase, tokens) in extra {
+        map.insert(phrase.to_string(), tokens.iter().map(|s| s.to_string()).collect());
+    }
+}
+
+/// Load relation/term maps from a JSON configuration file.
+/// The file should contain two objects: `relations` and `terms`, each mapping
+/// phrases to arrays of expected Lean tokens.
+pub fn load_maps_from_json(path: &std::path::Path) -> anyhow::Result<()> {
+    let content = std::fs::read_to_string(path)?;
+    let config: serde_json::Value = serde_json::from_str(&content)?;
+
+    if let Some(relations) = config.get("relations").and_then(|v| v.as_object()) {
+        let extra: Vec<(String, Vec<String>)> = relations
+            .iter()
+            .map(|(k, v)| {
+                let tokens = v.as_array()
+                    .map(|arr| arr.iter().filter_map(|x| x.as_str()).map(|s| s.to_string()).collect())
+                    .unwrap_or_default();
+                (k.clone(), tokens)
+            })
+            .collect();
+        let extra_for_extend: Vec<(&str, &[&str])> = extra.iter()
+            .map(|(k, v)| (k.as_str(), v.iter().map(|s| s.as_str()).collect::<Vec<_>>().as_slice()))
+            .collect::<Vec<_>>();
+        extend_relation_map(&extra_for_extend);
+    }
+
+    if let Some(terms) = config.get("terms").and_then(|v| v.as_object()) {
+        let extra: Vec<(String, Vec<String>)> = terms
+            .iter()
+            .map(|(k, v)| {
+                let tokens = v.as_array()
+                    .map(|arr| arr.iter().filter_map(|x| x.as_str()).map(|s| s.to_string()).collect())
+                    .unwrap_or_default();
+                (k.clone(), tokens)
+            })
+            .collect();
+        let extra_for_extend: Vec<(&str, &[&str])> = extra.iter()
+            .map(|(k, v)| (k.as_str(), v.iter().map(|s| s.as_str()).collect::<Vec<_>>().as_slice()))
+            .collect::<Vec<_>>();
+        extend_term_map(&extra_for_extend);
+    }
+
+    Ok(())
+}
 fn quant_re() -> Regex {
     Regex::new(
         r"(?i)\b(for every|for all|for any|for each|every|each|any|given|let \w+ be|let \w+ is)\b",
@@ -68,13 +205,11 @@ pub fn informal_has_condition(text: &str) -> bool {
 /// that would faithfully represent it.
 pub fn informal_relations(text: &str) -> Vec<(String, Vec<String>)> {
     let lower = text.to_lowercase();
+    let map = RELATION_MAP.read().unwrap();
     let mut out = Vec::new();
-    for (phrase, tokens) in RELATION_MAP {
+    for (phrase, tokens) in map.iter() {
         if lower.contains(phrase) {
-            out.push((
-                phrase.to_string(),
-                tokens.iter().map(|s| s.to_string()).collect(),
-            ));
+            out.push((phrase.clone(), tokens.clone()));
         }
     }
     out
@@ -83,13 +218,11 @@ pub fn informal_relations(text: &str) -> Vec<(String, Vec<String>)> {
 /// Domain terms present in the informal statement, mapped to expected Lean tokens.
 pub fn informal_terms(text: &str) -> Vec<(String, Vec<String>)> {
     let lower = text.to_lowercase();
+    let map = TERM_MAP.read().unwrap();
     let mut out = Vec::new();
-    for (phrase, tokens) in TERM_MAP {
+    for (phrase, tokens) in map.iter() {
         if lower.contains(phrase) {
-            out.push((
-                phrase.to_string(),
-                tokens.iter().map(|s| s.to_string()).collect(),
-            ));
+            out.push((phrase.clone(), tokens.clone()));
         }
     }
     out
@@ -104,7 +237,7 @@ pub fn informal_terms(text: &str) -> Vec<(String, Vec<String>)> {
 /// keyword.
 pub fn normalize_lean(formal: &str) -> String {
     let s = formal.trim();
-    let header = if let Some(idx) = s.find(":= ") {
+    let header = if let Some(idx) = s.find(":=") {
         &s[..idx]
     } else {
         s
@@ -166,3 +299,46 @@ pub fn lean_relation_tokens(body: &str) -> Vec<String> {
 pub fn lean_contains_token(hay: &str, needle: &str) -> bool {
     hay.contains(needle)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relation_map_can_be_extended() {
+        extend_relation_map(&[("custom relation", &["Custom"])]);
+
+        let _lower = "this has a custom relation in it".to_lowercase();
+        let map = RELATION_MAP.read().unwrap();
+        assert!(map.contains_key("custom relation"));
+        assert_eq!(map.get("custom relation").unwrap(), &["Custom".to_string()]);
+    }
+
+    #[test]
+    fn term_map_can_be_extended() {
+        extend_term_map(&[("custom term", &["CustomTerm"])]);
+
+        let _lower = "this has a custom term in it".to_lowercase();
+        let map = TERM_MAP.read().unwrap();
+        assert!(map.contains_key("custom term"));
+        assert_eq!(map.get("custom term").unwrap(), &["CustomTerm".to_string()]);
+    }
+
+    #[test]
+    fn informal_relations_finds_extended() {
+        extend_relation_map(&[("is divisible by", &["∣", "dvd"])]);
+        let relations = informal_relations("a is divisible by b");
+        assert!(relations.iter().any(|(p, _)| p == "is divisible by"));
+    }
+
+    #[test]
+    fn informal_terms_finds_extended() {
+        extend_term_map(&[("custom type", &["CustomType"])]);
+        let terms = informal_terms("for every custom type x");
+        assert!(terms.iter().any(|(p, _)| p == "custom type"));
+    }
+}
+
+
+
+

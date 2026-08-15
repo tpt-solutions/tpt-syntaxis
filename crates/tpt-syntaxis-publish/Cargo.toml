@@ -16,6 +16,7 @@ categories = ["development-tools", "mathematics"]
 [dependencies]
 tpt-syntaxis-core = { path = "../tpt-syntaxis-core", version = "0.1.0" }
 tpt-syntaxis-audit = { path = "../tpt-syntaxis-audit", version = "0.1.0" }
+tpt-syntaxis-corpus = { path = "../tpt-syntaxis-corpus", version = "0.1.0" }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -25,3 +26,4 @@ anyhow = { workspace = true }
 reqwest = { workspace = true }
 chrono = { workspace = true }
 zip = "2"
+base64 = "0.22"

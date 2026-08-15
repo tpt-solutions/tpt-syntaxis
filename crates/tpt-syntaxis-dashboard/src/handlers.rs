@@ -5,8 +5,12 @@ use axum::Form;
 use serde::{Deserialize, Serialize};
 use std::path::Path as StdPath;
 use std::sync::Arc;
+use tpt_syntaxis_core::discovery_output::DiscoveryRecord;
 use tpt_syntaxis_core::{BackendMode, Config};
-use tpt_syntaxis_extract::sorry_scanner::scan_sorries;
+
+use tpt_syntaxis_corpus::Corpus;
+use tpt_syntaxis_forge::{forge_worklist_resumable, ForgeConfig};
+use tpt_syntaxis_publish::mathlib_artifact::{write_pr_artifacts, ArtifactConfig};
 
 use crate::data_store::DataStore;
 use crate::models::{ModelCatalog, ModelStore};
@@ -608,128 +612,164 @@ pub async fn select_model(
     Ok(Redirect::to("/settings"))
 }
 
-// ── Discover Goals Page ──
+// ── Forge Worklist Page (real autoformalization pipeline) ──
+//
+// Replaces the old novel-discovery "Discover Goals" page. Instead of picking a
+// goal for the (now-obsolete) symbolic search engine, this page shows the
+// ingested corpus and lets a human run the actual forge pipeline
+// (`tpt-syntaxis-forge`) over it — the same pipeline that produced the
+// kernel-verified `Autoformalized` records in `discoveries.jsonl`.
 
-pub async fn discover_goals() -> impl IntoResponse {
-    Html(templates::discover_goals_page())
+pub async fn forge_worklist_page(State(state): State<AppState>) -> impl IntoResponse {
+    let corpus = Corpus::from_path("data/corpus/starter.json").unwrap_or_default();
+    let worklist = corpus.to_worklist();
+    let domains = corpus.domain_counts();
+    let theorems = visible_theorems(&state.store);
+    Html(templates::forge_worklist_page(
+        &worklist.items,
+        &domains,
+        theorems.len(),
+    ))
 }
 
-// ── Sorry Hunt Page ──
-
-pub async fn sorry_hunt() -> impl IntoResponse {
-    // Scan the lean-src directory for sorries
-    let lean_src = StdPath::new("lean-src");
-    let sorries = scan_sorries(lean_src).unwrap_or_default();
-    Html(templates::sorry_hunt_page(&sorries))
-}
-
-#[derive(Deserialize)]
-pub struct FixSorryForm {
-    pub file: String,
-    pub line: usize,
-}
-
-/// Attempts to close a real `sorry` found by `scan_sorries`: builds the
-/// isolated closed-proposition goal captured on the `SorryEntry`, runs it
-/// through the same `TrialSearch` + real kernel verification every other
-/// search path uses (never the raw "paste into textbox" flow this replaces,
-/// which fed malformed `theorem name (h:P) : Q := by`-shaped text straight
-/// into `verify_proof`), and on a kernel-verified pass patches the proof
-/// back into the original source file in place.
-pub async fn fix_sorry(Form(form): Form<FixSorryForm>) -> Html<String> {
-    let lean_src = StdPath::new("lean-src");
-    let sorries = scan_sorries(lean_src).unwrap_or_default();
-
-    let Some(entry) = sorries
-        .iter()
-        .find(|s| s.file_path == form.file && s.line_number == form.line)
-    else {
-        return Html(templates::sorry_fix_result(
-            false,
-            "That sorry is no longer where it was scanned — reload the page and try again.",
-        ));
-    };
-
-    let Some(goal) = entry.goal.as_deref() else {
-        return Html(templates::sorry_fix_result(
-            false,
-            "Could not isolate a closed goal from this theorem's signature — its shape isn't \
-             supported yet (try a plainer binder list).",
-        ));
-    };
-
-    let initial_state = tpt_syntaxis_bridge::LeanTacticState {
-        goals: vec![tpt_syntaxis_bridge::LeanGoal {
-            name: None,
-            hypothesis: vec![],
-            target: goal.to_string(),
-        }],
-        messages: vec![],
-        tactic_pos: None,
-    };
-
-    let backend = Box::new(tpt_syntaxis_core::backend::SymbolicBackend::new());
-    let search = tpt_syntaxis_core::TrialSearch::new(backend, 12);
-    let workspace_root = std::env::current_dir().unwrap_or_else(|_| ".".into());
-    let extra_imports: Vec<&str> = entry
-        .imports
-        .iter()
-        .map(|s| s.trim_start_matches("import ").trim())
-        .collect();
-
-    let result = match search
-        .search_with_progress(&initial_state, goal, &workspace_root, &extra_imports, None)
-        .await
-    {
-        Ok(r) => r,
+/// Runs the forge pipeline over the whole starter corpus, appended to
+/// `discoveries.jsonl` with checkpointing so it can be resumed. The Lean kernel
+/// remains the sole arbiter of "proved" — only kernel-verified results land in
+/// the discoveries file.
+pub async fn run_forge() -> impl IntoResponse {
+    let root = std::env::current_dir().unwrap_or_else(|_| ".".into());
+    let corpus = match Corpus::from_path("data/corpus/starter.json") {
+        Ok(c) => c,
         Err(e) => {
-            return Html(templates::sorry_fix_result(
-                false,
-                &format!("Search failed to run: {e}"),
-            ));
+            return Html(templates::forge_result_page(
+                0,
+                0,
+                &format!("Failed to load corpus: {e}"),
+            ))
         }
     };
+    let worklist = corpus.to_worklist();
+    let config = ForgeConfig {
+        max_candidates: 64,
+        data_dir: Some(StdPath::new("data").to_path_buf()),
+    };
+    let checkpoint_path = StdPath::new("data/forge_checkpoint.json").to_path_buf();
 
-    if !result.success {
-        return Html(templates::sorry_fix_result(
-            false,
-            &format!(
-                "No kernel-verified proof found for `{goal}` (tried {} candidate(s)).",
-                result.states_explored
-            ),
-        ));
+    match forge_worklist_resumable(&root, &worklist.items, &config, &checkpoint_path).await {
+        Ok(outcomes) => {
+            let verified = outcomes.iter().filter(|o| o.verified).count();
+            Html(templates::forge_result_page(verified, outcomes.len(), ""))
+        }
+        Err(e) => Html(templates::forge_result_page(
+            0,
+            0,
+            &format!("Forge run failed: {e}"),
+        )),
     }
+}
 
-    if let Err(e) = tpt_syntaxis_extract::sorry_scanner::apply_fix(entry, &result.proof) {
-        return Html(templates::sorry_fix_result(
-            false,
-            &format!(
-                "Proof verified but failed to write back to {}: {e}",
-                entry.file_path
-            ),
-        ));
-    }
+// ── Mathlib Submissions Page ──
+//
+// Replaces the old "Sorry Hunt" page. Rather than patching `sorry`s in
+// `lean-src` (the obsolete novel-discovery workflow), this is the human review
+// gate for contributing autoformalized results to Mathlib: it lists theorems
+// that have been accepted/flagged for submission and lets a reviewer generate
+// the PR-ready Lean file (via `tpt-syntaxis-publish`).
 
-    let theorem_name = entry.theorem_name.as_deref().unwrap_or("unknown");
-    let writer = tpt_syntaxis_core::DiscoveryWriter::new(StdPath::new("data"));
-    writer.write_discovery(
-        &format!("sorry_fix_{theorem_name}"),
-        &format!(
-            "Kernel-verified fix for sorry in {}: {goal}",
-            entry.file_path
-        ),
-        &result.proof,
-        "NovelButSimple",
+pub async fn mathlib_submissions(State(state): State<AppState>) -> impl IntoResponse {
+    let theorems = state.store.load_theorems();
+    let ready: Vec<Theorem> = theorems
+        .iter()
+        .filter(|t| t.status == "accepted" || t.status == "flagged" || t.status == "submitted")
+        .cloned()
+        .collect();
+    let submitted = ready.iter().filter(|t| t.status == "submitted").count();
+    Html(templates::submissions_page(
+        &ready,
+        submitted,
+        ready.len() - submitted,
+    ))
+}
+
+/// Generate the Mathlib-PR-ready artifact for one reviewed theorem and mark it
+/// `submitted`. The artifact (a Mathlib-style `.lean` + a PR description) is
+/// written under `data/mathlib_pr/`; from there a human opens the PR against a
+/// Mathlib community fork (or `generate_mathlib_prs --submit` does it via the
+/// GitHub API).
+pub async fn generate_mathlib_pr(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Redirect, StatusCode> {
+    let theorem = state.store.find_theorem(&id).ok_or(StatusCode::NOT_FOUND)?;
+
+    // Resolve citation + informal statement + descriptive name from the corpus,
+    // keyed by the theorem's `name` (which holds the corpus id, e.g. `nt-003`).
+    let corpus = Corpus::from_path("data/corpus/starter.json").unwrap_or_default();
+    let meta = corpus
+        .entries
+        .iter()
+        .find(|e| e.id == theorem.name)
+        .cloned();
+    let (informal, citation) = meta
+        .as_ref()
+        .map(|e| (e.informal_statement.clone(), e.source_citation.clone()))
+        .unwrap_or_else(|| (theorem.statement.clone(), "n/a".to_string()));
+    let descriptive = descriptive_name(
+        &corpus
+            .entries
+            .iter()
+            .find(|e| e.id == theorem.name)
+            .and_then(|e| e.formal_target.clone())
+            .unwrap_or_default(),
     );
 
-    Html(templates::sorry_fix_result(
-        true,
-        &format!(
-            "Fixed! `{}` replaced with: {}",
-            entry.file_path,
-            result.proof.join("; ")
-        ),
-    ))
+    let mut record = theorem.clone();
+    if let Some(name) = descriptive {
+        record.name = name;
+    }
+
+    let cfg = ArtifactConfig {
+        out_dir: StdPath::new("data/mathlib_pr").to_path_buf(),
+        module: "Autoformalized".to_string(),
+    };
+
+    let discovery = DiscoveryRecord {
+        id: record.id.clone(),
+        name: record.name.clone(),
+        statement: record.statement.clone(),
+        proof: record.proof.clone(),
+        significance: record.significance.clone(),
+        status: record.status.clone(),
+        created_at: record.created_at,
+    };
+
+    match write_pr_artifacts(&cfg, &discovery, &citation, &informal) {
+        Ok(art) => {
+            tracing::info!(
+                corpus_id = %theorem.id,
+                path = %art.lean_path.display(),
+                "generated Mathlib PR artifact"
+            );
+            state.store.update_theorem_status(&theorem.id, "submitted");
+            Ok(Redirect::to(&format!("/theorems/{}", theorem.id)))
+        }
+        Err(e) => {
+            tracing::error!(corpus_id = %theorem.id, error = %e, "failed to generate PR artifact");
+            Err(StatusCode::INTERNAL_SERVER_ERROR)
+        }
+    }
+}
+
+/// Extract the descriptive Lean theorem name from a corpus `formal_target`,
+/// e.g. `theorem int_abs_nonneg (a : Int) : …` → `int_abs_nonneg`.
+fn descriptive_name(formal_target: &str) -> Option<String> {
+    let rest = formal_target.trim().strip_prefix("theorem ")?.trim();
+    let name: String = rest.chars().take_while(|c| !c.is_whitespace()).collect();
+    if name.is_empty() {
+        None
+    } else {
+        Some(name)
+    }
 }
 
 // ── Helpers ──
@@ -741,7 +781,9 @@ pub struct DashboardStats {
     pub accepted: usize,
     pub rejected: usize,
     pub flagged: usize,
+    pub submitted: usize,
     pub trivial: usize,
+    pub autoformalized: usize,
     pub novel: usize,
     pub open_problem: usize,
 }
@@ -753,9 +795,14 @@ pub fn compute_stats(theorems: &[Theorem]) -> DashboardStats {
         accepted: theorems.iter().filter(|t| t.status == "accepted").count(),
         rejected: theorems.iter().filter(|t| t.status == "rejected").count(),
         flagged: theorems.iter().filter(|t| t.status == "flagged").count(),
+        submitted: theorems.iter().filter(|t| t.status == "submitted").count(),
         trivial: theorems
             .iter()
             .filter(|t| t.significance == "Trivial")
+            .count(),
+        autoformalized: theorems
+            .iter()
+            .filter(|t| t.significance == "Autoformalized")
             .count(),
         novel: theorems
             .iter()

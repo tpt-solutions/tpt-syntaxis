@@ -148,6 +148,7 @@ pub fn index_page(
         .sig-trivial {{ background: #1e3a5f; color: #38bdf8; }}
         .sig-novel {{ background: #1e3a2f; color: #4ade80; }}
         .sig-open {{ background: #3a1e1e; color: #f87171; }}
+        .sig-autoformalized {{ background: #3b0764; color: #d8b4fe; }}
         .theorem-statement {{ font-family: monospace; color: #94a3b8; margin: 0.5rem 0; font-size: 0.9rem; }}
         .actions {{ display: flex; gap: 0.5rem; margin-top: 0.75rem; }}
         .btn {{ padding: 0.4rem 0.8rem; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 0.85rem; }}
@@ -176,12 +177,13 @@ pub fn index_page(
         <header>
             <div>
                 <h1>TPT Syntaxis</h1>
-                <p style="color:#94a3b8;font-size:0.9rem">Mathematical Discovery Engine</p>
+                <p style="color:#94a3b8;font-size:0.9rem">Mathlib Autoformalization Review</p>
             </div>
             <nav>
                 <a href="/">Dashboard</a>
-                <a href="/discover">Discover Goals</a>
+                <a href="/forge">Forge</a>
                 <a href="/theorems">All Theorems</a>
+                <a href="/submissions">Submissions</a>
                 <a href="/coverage">Coverage</a>
                 <a href="/stats">Stats</a>
                 <a href="/settings">Settings</a>
@@ -197,24 +199,24 @@ pub fn index_page(
                 <div class="stat-label">Total</div>
             </div>
             <div class="stat">
+                <div class="stat-number" style="color:#38bdf8">{autoformalized}</div>
+                <div class="stat-label">Autoformalized</div>
+            </div>
+            <div class="stat">
                 <div class="stat-number">{pending}</div>
                 <div class="stat-label">Pending</div>
             </div>
             <div class="stat">
-                <div class="stat-number" style="color:#4ade80">{novel}</div>
-                <div class="stat-label">Novel</div>
-            </div>
-            <div class="stat">
-                <div class="stat-number" style="color:#f87171">{open_problem}</div>
-                <div class="stat-label">Open Problems</div>
-            </div>
-            <div class="stat">
-                <div class="stat-number">{accepted}</div>
+                <div class="stat-number" style="color:#4ade80">{accepted}</div>
                 <div class="stat-label">Accepted</div>
             </div>
             <div class="stat">
-                <div class="stat-number">{flagged}</div>
+                <div class="stat-number" style="color:#d97706">{flagged}</div>
                 <div class="stat-label">Flagged</div>
+            </div>
+            <div class="stat">
+                <div class="stat-number" style="color:#a855f7">{submitted}</div>
+                <div class="stat-label">Submitted</div>
             </div>
         </div>
 
@@ -227,10 +229,10 @@ pub fn index_page(
 </html>"#,
         total = stats.total,
         pending = stats.pending,
-        novel = stats.novel,
-        open_problem = stats.open_problem,
+        autoformalized = stats.autoformalized,
         accepted = stats.accepted,
         flagged = stats.flagged,
+        submitted = stats.submitted,
         theorems_html = theorems_html,
         api_banner = api_banner,
         progress_partial = progress_partial,
@@ -259,6 +261,7 @@ fn category_picks() -> String {
 fn theorem_card(t: &Theorem) -> String {
     let sig_class = match t.significance.as_str() {
         "Trivial" => "sig-trivial",
+        "Autoformalized" => "sig-autoformalized",
         s if s.contains("Novel") => "sig-novel",
         "Open Problem" => "sig-open",
         _ => "sig-trivial",
@@ -268,6 +271,8 @@ fn theorem_card(t: &Theorem) -> String {
         "accepted" => r#"<span style="color:#4ade80;font-size:0.8rem">✓ Accepted</span>"#,
         "rejected" => r#"<span style="color:#f87171;font-size:0.8rem">✗ Rejected</span>"#,
         "flagged" => r#"<span style="color:#d97706;font-size:0.8rem">⚑ Flagged</span>"#,
+        "submitted" => r#"<span style="color:#a855f7;font-size:0.8rem">⬆ Submitted</span>"#,
+        "reviewing" => r#"<span style="color:#38bdf8;font-size:0.8rem">👁 Reviewing</span>"#,
         _ => "",
     };
 
@@ -305,6 +310,7 @@ fn theorem_card(t: &Theorem) -> String {
 pub fn theorem_detail_page(t: &Theorem) -> String {
     let sig_class = match t.significance.as_str() {
         "Trivial" => "sig-trivial",
+        "Autoformalized" => "sig-autoformalized",
         s if s.contains("Novel") => "sig-novel",
         "Open Problem" => "sig-open",
         _ => "sig-trivial",
@@ -320,7 +326,43 @@ pub fn theorem_detail_page(t: &Theorem) -> String {
         "flagged" => {
             r#"<span style="color:#d97706;font-size:0.9rem;margin-left:0.75rem">⚑ Flagged</span>"#
         }
+        "submitted" => {
+            r#"<span style="color:#a855f7;font-size:0.9rem;margin-left:0.75rem">⬆ Submitted</span>"#
+        }
+        "reviewing" => {
+            r#"<span style="color:#38bdf8;font-size:0.9rem;margin-left:0.75rem">👁 Reviewing</span>"#
+        }
         _ => "",
+    };
+
+    let mathlib_section = if t.significance == "Autoformalized" {
+        let evidence = r#"<div class="card">
+    <div class="label">Verification evidence</div>
+    <div style="color:#4ade80;font-size:0.9rem">✓ Kernel-verified by the Lean 4 kernel — no `sorry`.</div>
+    <div style="color:#94a3b8;font-size:0.85rem;margin-top:0.4rem">Review gate: informal&harr;formal correspondence passed, then the Lean kernel disposed. Eligible for Mathlib contribution once accepted below.</div>
+</div>"#;
+        let action = if t.status == "accepted" || t.status == "flagged" {
+            r#"<div class="card">
+    <div class="label">Mathlib contribution</div>
+    <form method="post" action="/theorems/{id}/mathlib" style="display:inline">
+        <button type="submit" class="btn btn-mathlib">Generate Mathlib PR &rarr;</button>
+    </form>
+    <div style="color:#94a3b8;font-size:0.8rem;margin-top:0.5rem">Writes a Mathlib-style <code>.lean</code> + PR description under <code>data/mathlib_pr/</code>.</div>
+</div>"#
+        } else if t.status == "submitted" {
+            r#"<div class="card">
+    <div class="label">Mathlib contribution</div>
+    <div style="color:#a855f7;font-size:0.9rem">⬆ PR artifact generated — see the <a href="/submissions">Submissions</a> page.</div>
+</div>"#
+        } else {
+            r#"<div class="card">
+    <div class="label">Mathlib contribution</div>
+    <div style="color:#94a3b8;font-size:0.85rem">Accept or flag this result to enable Mathlib PR generation.</div>
+</div>"#
+        };
+        format!("{evidence}{action}")
+    } else {
+        String::new()
     };
 
     format!(
@@ -343,11 +385,13 @@ pub fn theorem_detail_page(t: &Theorem) -> String {
         .sig-trivial {{ background: #1e3a5f; color: #38bdf8; }}
         .sig-novel {{ background: #1e3a2f; color: #4ade80; }}
         .sig-open {{ background: #3a1e1e; color: #f87171; }}
+        .sig-autoformalized {{ background: #3b0764; color: #d8b4fe; }}
         .actions {{ display: flex; gap: 0.5rem; margin-top: 1rem; }}
         .btn {{ padding: 0.6rem 1.2rem; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 0.9rem; }}
         .btn-accept {{ background: #16a34a; color: white; }}
         .btn-reject {{ background: #dc2626; color: white; }}
         .btn-flag {{ background: #d97706; color: white; }}
+        .btn-mathlib {{ background: #a855f7; color: white; }}
         a {{ color: #38bdf8; text-decoration: none; }}
     </style>
 </head>
@@ -392,6 +436,8 @@ pub fn theorem_detail_page(t: &Theorem) -> String {
             <div id="tactic-suggest" hx-get="/theorems/{id}/suggest" hx-trigger="load" hx-swap="innerHTML">Loading...</div>
         </div>
 
+        {mathlib_section}
+
         <div class="actions">
             <form method="post" action="/theorems/{id}/accept" style="display:inline">
                 <button type="submit" class="btn btn-accept">Accept</button>
@@ -413,6 +459,7 @@ pub fn theorem_detail_page(t: &Theorem) -> String {
         statement = t.statement,
         proof = t.proof,
         status_badge = status_badge,
+        mathlib_section = mathlib_section,
     )
 }
 
@@ -911,6 +958,9 @@ a{{color:#38bdf8;text-decoration:none}}
 }
 
 /// Discover Goals page - helps users find interesting mathematical problems to explore
+/// Kept for reference; superseded by the Forge worklist page
+/// (`forge_worklist_page`). Marked allowed-dead now that its route is gone.
+#[allow(dead_code)]
 pub fn discover_goals_page() -> String {
     let mut categories_html = String::new();
 
@@ -1049,15 +1099,16 @@ nav a:hover{{color:#38bdf8;text-decoration:none}}
 }
 
 /// Sorry Hunt page - displays all sorries found in the Lean codebase
-/// Rendered by both `/sorry-hunt/fix`'s response and (implicitly) the empty
-/// per-row placeholder — a single source of truth for the pass/fail message
-/// shape so the two never drift apart.
+/// Superseded by the Mathlib Submissions page (`submissions_page`); the
+/// `/sorry-hunt` route now drives the review→PR flow. Allowed-dead.
+#[allow(dead_code)]
 pub fn sorry_fix_result(success: bool, message: &str) -> String {
     let color = if success { "#4ade80" } else { "#f87171" };
     let icon = if success { "✓" } else { "✗" };
     format!(r#"<span style="color:{color}">{icon} {message}</span>"#)
 }
 
+#[allow(dead_code)]
 pub fn sorry_hunt_page(sorries: &[tpt_syntaxis_extract::sorry_scanner::SorryEntry]) -> String {
     let mut rows_html = String::new();
 
@@ -1257,6 +1308,224 @@ function clearSelection() {{
                 rows_html
             )
         }
+    )
+}
+
+/// Forge worklist page — the real autoformalization pipeline entry point.
+/// Lists the ingested corpus and lets a reviewer run `tpt-syntaxis-forge`
+/// over it (kernel-verified results land in `discoveries.jsonl`).
+pub fn forge_worklist_page(
+    items: &[tpt_syntaxis_corpus::worklist::WorklistItem],
+    domains: &[(String, usize)],
+    theorem_count: usize,
+) -> String {
+    let domain_rows: String = domains
+        .iter()
+        .map(|(d, n)| {
+            format!(
+                r#"<tr><td style="padding:0.5rem;border-bottom:1px solid #334155;color:#38bdf8">{d}</td><td style="padding:0.5rem;border-bottom:1px solid #334155;text-align:right">{n}</td></tr>"#
+            )
+        })
+        .collect();
+
+    let rows: String = items
+        .iter()
+        .map(|it| {
+            let target = it.formal_target.as_deref().unwrap_or("(none)");
+            format!(
+                r#"<tr>
+    <td style="padding:0.6rem;border-bottom:1px solid #334155;font-family:monospace;color:#38bdf8">{id}</td>
+    <td style="padding:0.6rem;border-bottom:1px solid #334155;color:#94a3b8">{domain}</td>
+    <td style="padding:0.6rem;border-bottom:1px solid #334155;max-width:340px">{informal}</td>
+    <td style="padding:0.6rem;border-bottom:1px solid #334155;font-family:monospace;font-size:0.8rem;color:#94a3b8">{target}</td>
+</tr>"#,
+                id = it.corpus_id,
+                domain = it.domain,
+                informal = it.informal_statement,
+                target = target,
+            )
+        })
+        .collect();
+
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Forge — TPT Syntaxis</title>
+<style>
+*{{margin:0;padding:0;box-sizing:border-box}}
+body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f172a;color:#e2e8f0;line-height:1.6}}
+.c{{max-width:1000px;margin:0 auto;padding:2rem}}
+header{{display:flex;justify-content:space-between;align-items:center;padding:1.5rem 0;border-bottom:1px solid #334155;margin-bottom:2rem}}
+h1{{font-size:1.75rem;color:#38bdf8}}
+nav{{display:flex;gap:1.5rem;align-items:center}}
+nav a{{color:#94a3b8;font-size:0.9rem}}
+nav a:hover{{color:#38bdf8;text-decoration:none}}
+.card{{background:#1e293b;padding:1.5rem;border-radius:8px;margin-bottom:1rem}}
+.btn{{padding:0.6rem 1.2rem;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:0.9rem;background:#a855f7;color:#fff}}
+.btn:hover{{opacity:0.9}}
+table{{width:100%;border-collapse:collapse;background:#1e293b;border-radius:8px;overflow:hidden}}
+th{{background:#0f172a;padding:0.6rem;text-align:left;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;color:#94a3b8;border-bottom:2px solid #334155}}
+.stat{{display:inline-block;background:#1e293b;padding:1rem 1.5rem;border-radius:8px;margin-right:1rem;text-align:center}}
+.stat-number{{font-size:1.5rem;font-weight:bold;color:#38bdf8}}
+.stat-label{{font-size:0.75rem;color:#94a3b8}}
+</style></head><body>
+<div class="c">
+    <header>
+        <div><h1>Forge Worklist</h1><p style="color:#94a3b8;font-size:0.9rem;margin-top:0.25rem">Autoformalization pipeline over the ingested corpus</p></div>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/theorems">All Theorems</a>
+            <a href="/submissions">Submissions</a>
+            <a href="/stats">Stats</a>
+        </nav>
+    </header>
+
+    <div class="card">
+        <div class="stat"><div class="stat-number">{total_items}</div><div class="stat-label">Corpus items</div></div>
+        <div class="stat"><div class="stat-number" style="color:#a855f7">{theorems}</div><div class="stat-label">Forged theorems</div></div>
+        <form method="post" action="/forge/run" style="display:inline;margin-left:1rem">
+            <button type="submit" class="btn">▶ Run forging pipeline</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3 style="color:#38bdf8;margin-bottom:0.75rem">Corpus by domain</h3>
+        <table><tbody>{domain_rows}</tbody></table>
+    </div>
+
+    <div class="card">
+        <h3 style="color:#38bdf8;margin-bottom:0.75rem">Worklist</h3>
+        <table>
+            <thead><tr><th>Id</th><th>Domain</th><th>Informal statement</th><th>Formal target</th></tr></thead>
+            <tbody>{rows}</tbody>
+        </table>
+    </div>
+</div>
+</body></html>"#,
+        total_items = items.len(),
+        theorems = theorem_count,
+        domain_rows = domain_rows,
+        rows = rows,
+    )
+}
+
+/// Result page shown after a forge run.
+pub fn forge_result_page(verified: usize, total: usize, error: &str) -> String {
+    let body = if error.is_empty() {
+        format!(
+            r#"<div style="color:#4ade80;font-size:1.1rem">✓ Forge run complete: <b>{verified}</b> of <b>{total}</b> items kernel-verified and recorded.</div>"#,
+            verified = verified,
+            total = total,
+        )
+    } else {
+        format!(r#"<div style="color:#f87171">⚠ {error}</div>"#)
+    };
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Forge Result — TPT Syntaxis</title>
+<style>
+*{{margin:0;padding:0;box-sizing:border-box}}
+body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f172a;color:#e2e8f0;line-height:1.6}}
+.c{{max-width:700px;margin:0 auto;padding:2rem}}
+a{{color:#38bdf8;text-decoration:none}}
+.btn{{padding:0.6rem 1.2rem;border:none;border-radius:4px;cursor:pointer;font-weight:bold;background:#38bdf8;color:#0f172a;display:inline-block;margin-top:1rem}}
+</style></head><body>
+<div class="c">
+    <a href="/">&larr; Dashboard</a>
+    <h1 style="color:#38bdf8;margin:1rem 0">Forge Result</h1>
+    <div class="card" style="background:#1e293b;padding:1.5rem;border-radius:8px">{body}</div>
+    <a href="/theorems" class="btn">View forged theorems →</a>
+</div>
+</body></html>"#,
+        body = body,
+    )
+}
+
+/// Mathlib Submissions page — the human review gate for contributing
+/// autoformalized results to Mathlib.
+pub fn submissions_page(ready: &[Theorem], submitted: usize, pending_review: usize) -> String {
+    let rows: String = if ready.is_empty() {
+        r#"<div style="color:#94a3b8;padding:2rem;text-align:center">No theorems are accepted, flagged, or submitted yet. Accept or flag a verified theorem from the <a href="/theorems">All Theorems</a> page to queue it for Mathlib.</div>"#.to_string()
+    } else {
+        ready
+            .iter()
+            .map(|t| {
+                let action = if t.status == "accepted" || t.status == "flagged" {
+                    format!(
+                        r#"<form method="post" action="/theorems/{id}/mathlib" style="display:inline">
+    <button type="submit" class="btn" style="background:#a855f7;color:#fff;padding:0.4rem 0.8rem;font-size:0.85rem">Generate Mathlib PR →</button>
+</form>"#,
+                        id = t.id,
+                    )
+                } else {
+                    r#"<span style="color:#a855f7;font-size:0.85rem">⬆ artifact generated</span>"#.to_string()
+                };
+                format!(
+                    r#"<tr>
+    <td style="padding:0.6rem;border-bottom:1px solid #334155"><a href="/theorems/{id}" style="color:#38bdf8;font-family:monospace">{name}</a></td>
+    <td style="padding:0.6rem;border-bottom:1px solid #334155;color:#94a3b8">{status}</td>
+    <td style="padding:0.6rem;border-bottom:1px solid #334155;font-family:monospace;font-size:0.8rem;color:#94a3b8">{statement}</td>
+    <td style="padding:0.6rem;border-bottom:1px solid #334155">{action}</td>
+</tr>"#,
+                    id = t.id,
+                    name = t.name,
+                    status = t.status,
+                    statement = t.statement,
+                    action = action,
+                )
+            })
+            .collect()
+    };
+
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Submissions — TPT Syntaxis</title>
+<style>
+*{{margin:0;padding:0;box-sizing:border-box}}
+body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f172a;color:#e2e8f0;line-height:1.6}}
+.c{{max-width:1000px;margin:0 auto;padding:2rem}}
+header{{display:flex;justify-content:space-between;align-items:center;padding:1.5rem 0;border-bottom:1px solid #334155;margin-bottom:2rem}}
+h1{{font-size:1.75rem;color:#38bdf8}}
+nav{{display:flex;gap:1.5rem;align-items:center}}
+nav a{{color:#94a3b8;font-size:0.9rem}}
+nav a:hover{{color:#38bdf8;text-decoration:none}}
+.card{{background:#1e293b;padding:1.5rem;border-radius:8px;margin-bottom:1rem}}
+.stat{{display:inline-block;background:#1e293b;padding:1rem 1.5rem;border-radius:8px;margin-right:1rem;text-align:center}}
+.stat-number{{font-size:1.5rem;font-weight:bold;color:#a855f7}}
+.stat-label{{font-size:0.75rem;color:#94a3b8}}
+table{{width:100%;border-collapse:collapse;background:#1e293b;border-radius:8px;overflow:hidden}}
+th{{background:#0f172a;padding:0.6rem;text-align:left;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;color:#94a3b8;border-bottom:2px solid #334155}}
+.btn{{padding:0.6rem 1.2rem;border:none;border-radius:4px;cursor:pointer;font-weight:bold;font-size:0.9rem}}
+</style></head><body>
+<div class="c">
+    <header>
+        <div><h1>Mathlib Submissions</h1><p style="color:#94a3b8;font-size:0.9rem;margin-top:0.25rem">Review gate for contributing autoformalized results</p></div>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/forge">Forge</a>
+            <a href="/theorems">All Theorems</a>
+            <a href="/stats">Stats</a>
+        </nav>
+    </header>
+
+    <div class="card">
+        <div class="stat"><div class="stat-number">{ready}</div><div class="stat-label">Queued / submitted</div></div>
+        <div class="stat"><div class="stat-number">{pending_review}</div><div class="stat-label">Awaiting PR</div></div>
+        <div class="stat"><div class="stat-number">{submitted}</div><div class="stat-label">Generated</div></div>
+    </div>
+
+    <div class="card">
+        <h3 style="color:#38bdf8;margin-bottom:0.75rem">Review queue</h3>
+        <table>
+            <thead><tr><th>Theorem</th><th>Status</th><th>Statement</th><th>Action</th></tr></thead>
+            <tbody>{rows}</tbody>
+        </table>
+    </div>
+</div>
+</body></html>"#,
+        ready = ready.len(),
+        pending_review = pending_review,
+        submitted = submitted,
+        rows = rows,
     )
 }
 

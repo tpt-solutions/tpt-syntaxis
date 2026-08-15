@@ -1,10 +1,13 @@
 use tpt_syntaxis_publish::{
-    ArxivFormatter, BountyEntry, BountyStatus, MathlibPrCreator, SorryBountyBoard,
+    ArxivFormatter, BountyEntry, BountyStatus, MathlibPrCreator, MathlibPrTarget, SorryBountyBoard,
 };
 
 #[test]
 fn test_pr_body_format() {
-    let creator = MathlibPrCreator::new("test_token", "leanprover-community/mathlib4");
+    let creator = MathlibPrCreator::new(
+        "test_token",
+        MathlibPrTarget::new("leanprover-community/mathlib4"),
+    );
     let body = creator.format_pr_body(
         "add_zero",
         "theorem add_zero (a : Nat) : a + 0 = a",

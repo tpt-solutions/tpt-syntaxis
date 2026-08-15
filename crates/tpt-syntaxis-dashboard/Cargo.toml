@@ -26,6 +26,9 @@ tpt-syntaxis-viz = { path = "../tpt-syntaxis-viz", version = "0.1.0" }
 tpt-syntaxis-extract = { path = "../tpt-syntaxis-extract", version = "0.1.0" }
 tpt-syntaxis-suggest = { path = "../tpt-syntaxis-suggest", version = "0.1.0" }
 tpt-syntaxis-coverage = { path = "../tpt-syntaxis-coverage", version = "0.1.0" }
+tpt-syntaxis-publish = { path = "../tpt-syntaxis-publish", version = "0.1.0" }
+tpt-syntaxis-forge = { path = "../tpt-syntaxis-forge", version = "0.1.0" }
+tpt-syntaxis-corpus = { path = "../tpt-syntaxis-corpus", version = "0.1.0" }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
