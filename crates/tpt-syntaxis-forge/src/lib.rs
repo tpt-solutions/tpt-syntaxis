@@ -16,7 +16,7 @@
 pub mod forge;
 
 pub use forge::{
-    candidate_scripts, extract_goal, forge_one, forge_worklist, forge_worklist_resumable,
-    goal_imports, goal_to_pi, load_checkpoint, save_checkpoint, Checkpoint, ForgeConfig,
-    ForgeOutcome, ItemOutcome,
+    candidate_scripts, candidate_scripts_for, extract_goal, forge_one, forge_worklist,
+    forge_worklist_resumable, goal_imports, goal_to_pi, load_checkpoint, save_checkpoint,
+    Checkpoint, ForgeConfig, ForgeOutcome, ItemOutcome,
 };

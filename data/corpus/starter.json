@@ -1,0 +1,128 @@
+[
+  {
+    "id": "nt-001",
+    "domain": "elementary_number_theory",
+    "informal_statement": "For all natural numbers a, b and c, (a + b) + c equals a + (b + c).",
+    "source_citation": "Associativity of addition on the naturals; Hardy & Wright, An Introduction to the Theory of Numbers",
+    "expected_truth": "true",
+    "formal_target": "theorem nat_add_assoc (a b c : Nat) : a + b + c = a + (b + c) := by sorry",
+    "notes": "Reconstructed entry (see TODO.md). Kernel-verified with omega. Name matches the Phase 5 Mathlib artifact nat_add_assoc."
+  },
+  {
+    "id": "nt-002",
+    "domain": "elementary_number_theory",
+    "informal_statement": "For every integer a, a times a is non-negative.",
+    "source_citation": "Euclid, Elements; Hardy & Wright, An Introduction to the Theory of Numbers",
+    "expected_truth": "true",
+    "formal_target": "theorem int_mul_self_nonneg (a : Int) : 0 ≤ a * a := by sorry",
+    "notes": "Reconstructed entry (see TODO.md). Kernel-verified with nlinarith [sq_nonneg a]."
+  },
+  {
+    "id": "nt-003",
+    "domain": "elementary_number_theory",
+    "informal_statement": "For every integer a, the absolute value of a is non-negative.",
+    "source_citation": "Basic order property of the integers; Hardy & Wright, An Introduction to the Theory of Numbers",
+    "expected_truth": "true",
+    "formal_target": "theorem int_abs_nonneg (a : Int) : 0 ≤ |a| := by sorry",
+    "notes": "Reconstructed entry (see TODO.md). Kernel-verified with positivity. Discovered in Phase 5 as int_abs_nonneg."
+  },
+  {
+    "id": "alg-001",
+    "domain": "algebra",
+    "informal_statement": "For all integers a and b, a times b equals b times a.",
+    "source_citation": "Commutativity of multiplication in a commutative ring; any undergraduate abstract algebra text",
+    "expected_truth": "true",
+    "formal_target": "theorem int_mul_comm (a b : Int) : a * b = b * a := by sorry",
+    "notes": "Reconstructed entry (see TODO.md). Kernel-verified with ring. Discovered in Phase 5 as int_mul_comm."
+  },
+  {
+    "id": "alg-002",
+    "domain": "algebra",
+    "informal_statement": "For all integers a and b, (a + b) times (a - b) equals a squared minus b squared.",
+    "source_citation": "Difference of two squares identity; any undergraduate abstract algebra text",
+    "expected_truth": "true",
+    "formal_target": "theorem int_sq_diff (a b : Int) : (a + b) * (a - b) = a ^ 2 - b ^ 2 := by sorry",
+    "notes": "Reconstructed entry (see TODO.md). Kernel-verified with ring."
+  },
+  {
+    "id": "real-001",
+    "domain": "real_analysis",
+    "informal_statement": "For all real numbers a and b, a + b equals b + a.",
+    "source_citation": "Commutativity of addition on the reals; Rudin, Principles of Mathematical Analysis",
+    "expected_truth": "true",
+    "formal_target": "theorem real_add_comm (a b : Real) : a + b = b + a := by sorry",
+    "notes": "Reconstructed entry (see TODO.md). Kernel-verified with ring. Discovered in Phase 5 as real_add_comm."
+  },
+  {
+    "id": "log-001",
+    "domain": "logic",
+    "informal_statement": "For all propositions p and q, if p and q both hold then q and p both hold.",
+    "source_citation": "Standard propositional logic (conjunction is commutative); e.g. Enderton, A Mathematical Introduction to Logic",
+    "expected_truth": "true",
+    "formal_target": "theorem and_comm_prop (p q : Prop) : p ∧ q → q ∧ p := by sorry",
+    "notes": "Closed by aesop after intros."
+  },
+  {
+    "id": "log-002",
+    "domain": "logic",
+    "informal_statement": "For every proposition p, p or not p holds.",
+    "source_citation": "Law of the excluded middle; e.g. Enderton, A Mathematical Introduction to Logic",
+    "expected_truth": "true",
+    "formal_target": "theorem excluded_middle_prop (p : Prop) : p ∨ ¬p := by sorry",
+    "notes": "Requires classical logic; proved via Classical.em."
+  },
+  {
+    "id": "set-001",
+    "domain": "sets",
+    "informal_statement": "For all sets A and B of elements of any type, the intersection of A and B is a subset of A.",
+    "source_citation": "Halmos, Naive Set Theory (1960), intersection properties",
+    "expected_truth": "true",
+    "formal_target": "theorem inter_subset_left_set {α : Type} (A B : Set α) : A ∩ B ⊆ A := by sorry",
+    "notes": "Mathlib lemma Set.inter_subset_left."
+  },
+  {
+    "id": "set-002",
+    "domain": "sets",
+    "informal_statement": "For all sets A and B of elements of any type, A is a subset of the union of A and B.",
+    "source_citation": "Halmos, Naive Set Theory (1960), union properties",
+    "expected_truth": "true",
+    "formal_target": "theorem subset_union_left_set {α : Type} (A B : Set α) : A ⊆ A ∪ B := by sorry",
+    "notes": "Mathlib lemma Set.subset_union_left."
+  },
+  {
+    "id": "comb-001",
+    "domain": "combinatorics",
+    "informal_statement": "For every natural number n, twice the sum of the integers from 0 up to n minus 1 is equal to n times n minus 1.",
+    "source_citation": "Gauss's summation identity; Hardy & Wright, An Introduction to the Theory of Numbers",
+    "expected_truth": "true",
+    "formal_target": "theorem sum_range_twice (n : Nat) : (∑ i in Finset.range n, i) * 2 = n * (n - 1) := by sorry",
+    "notes": "Mathlib lemma Finset.sum_range_id_mul_two; needs the BigOperators import."
+  },
+  {
+    "id": "comb-002",
+    "domain": "combinatorics",
+    "informal_statement": "For every natural number n, the sum of the binomial coefficients n choose k over k from 0 to n is equal to 2 to the power n.",
+    "source_citation": "Binomial theorem at x = 1; Graham, Knuth & Patashnik, Concrete Mathematics",
+    "expected_truth": "true",
+    "formal_target": "theorem sum_choose_eq_two_pow (n : Nat) : ∑ k in Finset.range (n + 1), Nat.choose n k = 2 ^ n := by sorry",
+    "notes": "Mathlib lemma Nat.sum_range_choose."
+  },
+  {
+    "id": "ineq-001",
+    "domain": "inequalities",
+    "informal_statement": "For all real numbers a and b, a times b is at most the average of the squares of a and b.",
+    "source_citation": "Arithmetic-mean / quadratic-mean inequality; Hardy, Littlewood & Pólya, Inequalities (1934)",
+    "expected_truth": "true",
+    "formal_target": "theorem mul_le_half_sq_add_sq (a b : Real) : a * b ≤ (a ^ 2 + b ^ 2) / 2 := by sorry",
+    "notes": "Follows from (a - b)^2 >= 0; needs nlinarith with a sq_nonneg hint."
+  },
+  {
+    "id": "ineq-002",
+    "domain": "inequalities",
+    "informal_statement": "For all natural numbers a and b, a is at most a plus b.",
+    "source_citation": "Elementary order property of addition on the naturals; Hardy & Wright, An Introduction to the Theory of Numbers",
+    "expected_truth": "true",
+    "formal_target": "theorem le_add_right_nat (a b : Nat) : a ≤ a + b := by sorry",
+    "notes": "Closed by omega."
+  }
+]

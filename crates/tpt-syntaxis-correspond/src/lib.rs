@@ -15,8 +15,8 @@ pub mod report;
 
 pub use analyze::{
     informal_has_condition, informal_quantifier_count, informal_relations, informal_terms,
-    lean_contains_token, lean_has_hypothesis, lean_quantifier_count, lean_relation_tokens,
-    normalize_lean,
+    lean_contains_token, lean_has_hypothesis, lean_has_token, lean_quantifier_count,
+    lean_relation_tokens, normalize_lean,
 };
 pub use checker::check_correspondence;
 pub use report::{CorrespondenceReport, FaithfulnessIssue, IssueKind, Severity};

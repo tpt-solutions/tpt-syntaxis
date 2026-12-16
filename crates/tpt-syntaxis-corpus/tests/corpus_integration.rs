@@ -143,3 +143,28 @@ fn loads_real_starter_corpus_and_emits_worklist() {
     assert_eq!(worklist.items.len(), corpus.entries.len());
     assert_eq!(worklist.truth_counts().0, corpus.entries.len());
 }
+
+#[test]
+fn loads_phase6_domain_expansion() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("data")
+        .join("corpus")
+        .join("domains.json");
+    let corpus = Corpus::from_path(&path).expect("load domain expansion corpus");
+    corpus
+        .validate()
+        .expect("domain expansion corpus must validate");
+
+    let domains: std::collections::HashSet<_> =
+        corpus.entries.iter().map(|e| e.domain.as_str()).collect();
+    for expected in ["logic", "sets", "combinatorics", "inequalities"] {
+        assert!(domains.contains(expected), "missing domain {expected}");
+    }
+    assert!(corpus.entries.iter().all(|e| e.formal_target.is_some()));
+    assert!(corpus
+        .entries
+        .iter()
+        .all(|e| e.expected_truth == tpt_syntaxis_corpus::ExpectedTruth::True));
+}

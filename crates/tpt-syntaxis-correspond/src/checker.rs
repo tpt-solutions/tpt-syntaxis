@@ -36,7 +36,6 @@ pub fn check_correspondence(informal: &str, formal: &str) -> crate::report::Corr
 
     // 3. Relation preservation. Each relation named in the informal text must be
     //    represented by at least one of its expected Lean tokens.
-    let lean_tokens = lean_relation_tokens(&body);
     for (phrase, expected) in informal_relations(informal) {
         // "non-negative" / "positive" are inequality relations anchored at 0, so
         // also require the literal "0 <=" / "0 <=" / "0 <" context (not merely
@@ -44,9 +43,7 @@ pub fn check_correspondence(informal: &str, formal: &str) -> crate::report::Corr
         let present = match phrase.as_str() {
             "non-negative" => body.contains("0 <=") || body.contains("0 ≤"),
             "positive" => body.contains("0 <"),
-            _ => expected
-                .iter()
-                .any(|tok| lean_tokens.iter().any(|t| t == tok)),
+            _ => expected.iter().any(|tok| lean_has_token(&body, tok)),
         };
         if !present {
             issues.push(FaithfulnessIssue {

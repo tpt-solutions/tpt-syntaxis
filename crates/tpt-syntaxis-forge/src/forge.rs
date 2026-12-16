@@ -64,31 +64,55 @@ pub fn extract_goal(formal: &str) -> String {
     tpt_syntaxis_correspond::normalize_lean(formal)
 }
 
-/// Convert a theorem-binder goal `(a : T) : prop` (or `{a : T} : prop`) into
-/// the Pi-type form `(a : T) -> prop` that `verify_proof` wraps as
+/// Convert a theorem-binder goal `(a : T) (b : U) : prop` (any mix of `()`,
+/// `{}` and `[]` binder groups) into the Pi-type form
+/// `(a : T) -> (b : U) -> prop` that `verify_proof` wraps as
 /// `theorem tpt_syntaxis_candidate : <goal> := by …`.
 ///
 /// `verify_proof` places the goal after its own `:`, so a binder-style colon
-/// would produce invalid `theorem … : (a : T) : prop`. We therefore replace the
-/// ` : ` that follows the *last* binder's closing `)`/`}` (the true
-/// binder/proposition boundary) with ` -> `. Goals with no binders are
-/// returned unchanged.
+/// would produce invalid `theorem … : (a : T) : prop`. Each binder group is
+/// therefore followed by ` -> ` and the ` : ` that closes the binder list is
+/// dropped. Every group needs its own arrow: `{α : Type} (A : Set α) -> P` is
+/// not valid Lean. Goals with no binders are returned unchanged.
 pub fn goal_to_pi(goal: &str) -> String {
     let bytes = goal.as_bytes();
     let mut boundary: Option<usize> = None;
     for i in 0..bytes.len() {
-        if (bytes[i] == b')' || bytes[i] == b'}') && goal[i + 1..].starts_with(" : ") {
+        if (bytes[i] == b')' || bytes[i] == b'}' || bytes[i] == b']')
+            && goal[i + 1..].starts_with(" : ")
+        {
             boundary = Some(i);
         }
     }
-    match boundary {
-        Some(i) => {
-            let mut s = goal.to_string();
-            s.replace_range(i + 1..i + 4, " -> ");
-            s
+    let Some(i) = boundary else {
+        return goal.to_string();
+    };
+
+    let binders = &goal[..=i];
+    let proposition = &goal[i + 4..];
+    let mut out = String::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (j, c) in binders.char_indices() {
+        match c {
+            '(' | '{' | '[' => {
+                if depth == 0 {
+                    start = j;
+                }
+                depth += 1;
+            }
+            ')' | '}' | ']' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    out.push_str(&binders[start..=j]);
+                    out.push_str(" -> ");
+                }
+            }
+            _ => {}
         }
-        None => goal.to_string(),
     }
+    out.push_str(proposition);
+    out
 }
 
 /// Imports the goal statement itself needs (beyond what the tactics pull in).
@@ -99,6 +123,15 @@ pub fn goal_imports(goal: &str) -> Vec<&'static str> {
     }
     if goal.contains("List") {
         imports.push("Mathlib.Data.List.Basic");
+    }
+    if goal.contains("∑") || goal.contains("Finset") {
+        imports.push("Mathlib.Algebra.BigOperators.Intervals");
+    }
+    if goal.contains("Set") {
+        imports.push("Mathlib.Data.Set.Basic");
+    }
+    if goal.contains("choose") {
+        imports.push("Mathlib.Data.Nat.Choose.Sum");
     }
     imports
 }
@@ -114,8 +147,37 @@ fn tactic_imports(script: &[String]) -> Vec<&'static str> {
         if t.contains("ac_rfl") {
             imports.push("Mathlib.Tactic.NthRewrite.Basic");
         }
+        if t.contains("nlinarith") {
+            imports.push("Mathlib.Tactic.Linarith");
+        }
     }
     imports
+}
+
+/// Domain-specific proof scripts for the Phase 6 domains. These are tried before
+/// the generic candidates, so a known closing lemma for a domain's statements is
+/// found without spending kernel time on the generic search first.
+fn domain_candidate_scripts(domain: &str) -> Vec<Vec<String>> {
+    let scripts: &[&[&str]] = match domain {
+        "logic" => &[&["intros", "aesop"], &["intros", "exact Classical.em _"]],
+        "sets" => &[
+            &["intros", "exact Set.inter_subset_left"],
+            &["intros", "exact Set.subset_union_left"],
+        ],
+        "combinatorics" => &[
+            &["intros", "exact Finset.sum_range_id_mul_two _"],
+            &["intros", "exact Nat.sum_range_choose _"],
+        ],
+        "inequalities" => &[
+            &["intro a b", "nlinarith [sq_nonneg (a - b)]"],
+            &["intros", "omega"],
+        ],
+        _ => &[],
+    };
+    scripts
+        .iter()
+        .map(|s| s.iter().map(|t| t.to_string()).collect())
+        .collect()
 }
 
 /// Ordered candidate proof scripts for the retry/backtracking search.
@@ -163,6 +225,14 @@ pub fn candidate_scripts() -> Vec<Vec<String>> {
     scripts
 }
 
+/// Candidate scripts for an item in `domain`: that domain's known closing lemmas
+/// first, then the generic candidates from [`candidate_scripts`].
+pub fn candidate_scripts_for(domain: &str) -> Vec<Vec<String>> {
+    let mut scripts = domain_candidate_scripts(domain);
+    scripts.extend(candidate_scripts());
+    scripts
+}
+
 /// Formalize + prove a single worklist item:
 /// correspondence gate → kernel-verified proof search (retry/backtracking).
 pub async fn forge_one(root: &Path, item: &WorklistItem, config: &ForgeConfig) -> ForgeOutcome {
@@ -197,7 +267,7 @@ pub async fn forge_one(root: &Path, item: &WorklistItem, config: &ForgeConfig) -
     // 2. Extract proposition and search for a kernel-verified proof.
     let goal = goal_to_pi(&extract_goal(formal));
     let base_imports = goal_imports(&goal);
-    let candidates = candidate_scripts();
+    let candidates = candidate_scripts_for(&item.domain);
 
     let mut last_log = String::new();
     let mut tried = 0usize;

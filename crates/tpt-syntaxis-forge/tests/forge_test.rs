@@ -191,3 +191,45 @@ fn live_kernel_proves_an_easy_statement() {
         outcome.log
     );
 }
+
+#[test]
+fn domain_scripts_are_tried_before_generic_candidates() {
+    use tpt_syntaxis_forge::candidate_scripts_for;
+    let scripts = candidate_scripts_for("sets");
+    assert_eq!(
+        scripts[0],
+        vec![
+            "intros".to_string(),
+            "exact Set.inter_subset_left".to_string()
+        ]
+    );
+    // Generic candidates still follow the domain-specific ones.
+    let generic = tpt_syntaxis_forge::candidate_scripts();
+    assert!(scripts.ends_with(&generic));
+    // An unknown domain gets only the generic list.
+    assert_eq!(candidate_scripts_for("unknown-domain"), generic);
+}
+
+#[test]
+fn goal_imports_cover_phase6_domains() {
+    let sums = goal_imports("(n : Nat) : (∑ i in Finset.range n, i) * 2 = n * (n - 1)");
+    assert!(sums.contains(&"Mathlib.Algebra.BigOperators.Intervals"));
+    let choose = goal_imports("(n : Nat) : ∑ k in Finset.range (n + 1), Nat.choose n k = 2 ^ n");
+    assert!(choose.contains(&"Mathlib.Data.Nat.Choose.Sum"));
+    let sets = goal_imports("{α : Type} (A B : Set α) : A ∩ B ⊆ A");
+    assert!(sets.contains(&"Mathlib.Data.Set.Basic"));
+    let plain = goal_imports("(a b : Nat) : a ≤ a + b");
+    assert!(plain.is_empty());
+}
+
+#[test]
+fn goal_to_pi_arrows_every_binder_group() {
+    assert_eq!(
+        goal_to_pi("{α : Type} (A B : Set α) : A ∩ B ⊆ A"),
+        "{α : Type} -> (A B : Set α) -> A ∩ B ⊆ A"
+    );
+    assert_eq!(
+        goal_to_pi("(α : Type) [Inhabited α] (xs : List α) : xs.reverse.reverse = xs"),
+        "(α : Type) -> [Inhabited α] -> (xs : List α) -> xs.reverse.reverse = xs"
+    );
+}

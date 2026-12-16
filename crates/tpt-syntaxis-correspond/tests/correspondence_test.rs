@@ -168,3 +168,26 @@ fn normalize_lean_strips_header_and_body() {
     assert!(brace.contains("a ∣ b"));
     assert!(!brace.contains("by simp"));
 }
+
+#[test]
+fn phase6_domain_expansion_is_faithful() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("data")
+        .join("corpus")
+        .join("domains.json");
+    let corpus = tpt_syntaxis_corpus::Corpus::from_path(&path).expect("load domains corpus");
+    for entry in &corpus.entries {
+        let formal = entry
+            .formal_target
+            .as_deref()
+            .unwrap_or_else(|| panic!("{} has no formal_target", entry.id));
+        let report = check_correspondence(&entry.informal_statement, formal);
+        assert!(
+            report.faithful,
+            "{} rejected by correspondence gate: {:?}",
+            entry.id, report.issues
+        );
+    }
+}

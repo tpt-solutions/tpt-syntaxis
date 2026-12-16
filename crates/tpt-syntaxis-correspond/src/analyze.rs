@@ -1,4 +1,4 @@
-﻿//! Lightweight, dependency-free (only `regex`) text analysis used by the
+//! Lightweight, dependency-free (only `regex`) text analysis used by the
 //! correspondence checker.
 //!
 //! These heuristics deliberately trade completeness for precision: a faithful
@@ -36,7 +36,8 @@ const BUILTIN_RELATION_MAP: &[(&str, &[&str])] = &[
     ("prime", &["Nat.Prime", "Int.prime"]),
     ("factor", &["∣", "dvd"]),
     ("multiple", &["∣", "dvd"]),
-    ("square", &["^ 2", "pow_two"]),
+    // A square may be written as a power or as a product of the base with itself.
+    ("square", &["^ 2", "pow_two", "*"]),
     ("cube", &["^ 3", "pow_three"]),
     ("power", &["^", "pow"]),
     ("root", &["Real.sqrt", "Nat.sqrt"]),
@@ -102,7 +103,10 @@ const BUILTIN_TERM_MAP: &[(&str, &[&str])] = &[
 static RELATION_MAP: LazyLock<RwLock<HashMap<String, Vec<String>>>> = LazyLock::new(|| {
     let mut map = HashMap::new();
     for (phrase, tokens) in BUILTIN_RELATION_MAP {
-        map.insert(phrase.to_string(), tokens.iter().map(|s| s.to_string()).collect());
+        map.insert(
+            phrase.to_string(),
+            tokens.iter().map(|s| s.to_string()).collect(),
+        );
     }
     RwLock::new(map)
 });
@@ -110,7 +114,10 @@ static RELATION_MAP: LazyLock<RwLock<HashMap<String, Vec<String>>>> = LazyLock::
 static TERM_MAP: LazyLock<RwLock<HashMap<String, Vec<String>>>> = LazyLock::new(|| {
     let mut map = HashMap::new();
     for (phrase, tokens) in BUILTIN_TERM_MAP {
-        map.insert(phrase.to_string(), tokens.iter().map(|s| s.to_string()).collect());
+        map.insert(
+            phrase.to_string(),
+            tokens.iter().map(|s| s.to_string()).collect(),
+        );
     }
     RwLock::new(map)
 });
@@ -120,7 +127,10 @@ static TERM_MAP: LazyLock<RwLock<HashMap<String, Vec<String>>>> = LazyLock::new(
 pub fn extend_relation_map(extra: &[(&str, &[&str])]) {
     let mut map = RELATION_MAP.write().unwrap();
     for (phrase, tokens) in extra {
-        map.insert(phrase.to_string(), tokens.iter().map(|s| s.to_string()).collect());
+        map.insert(
+            phrase.to_string(),
+            tokens.iter().map(|s| s.to_string()).collect(),
+        );
     }
 }
 
@@ -129,7 +139,10 @@ pub fn extend_relation_map(extra: &[(&str, &[&str])]) {
 pub fn extend_term_map(extra: &[(&str, &[&str])]) {
     let mut map = TERM_MAP.write().unwrap();
     for (phrase, tokens) in extra {
-        map.insert(phrase.to_string(), tokens.iter().map(|s| s.to_string()).collect());
+        map.insert(
+            phrase.to_string(),
+            tokens.iter().map(|s| s.to_string()).collect(),
+        );
     }
 }
 
@@ -141,39 +154,33 @@ pub fn load_maps_from_json(path: &std::path::Path) -> anyhow::Result<()> {
     let config: serde_json::Value = serde_json::from_str(&content)?;
 
     if let Some(relations) = config.get("relations").and_then(|v| v.as_object()) {
-        let extra: Vec<(String, Vec<String>)> = relations
-            .iter()
-            .map(|(k, v)| {
-                let tokens = v.as_array()
-                    .map(|arr| arr.iter().filter_map(|x| x.as_str()).map(|s| s.to_string()).collect())
-                    .unwrap_or_default();
-                (k.clone(), tokens)
-            })
-            .collect();
-        let extra_for_extend: Vec<(&str, &[&str])> = extra.iter()
-            .map(|(k, v)| (k.as_str(), v.iter().map(|s| s.as_str()).collect::<Vec<_>>().as_slice()))
-            .collect::<Vec<_>>();
-        extend_relation_map(&extra_for_extend);
+        insert_owned(&RELATION_MAP, relations);
     }
-
     if let Some(terms) = config.get("terms").and_then(|v| v.as_object()) {
-        let extra: Vec<(String, Vec<String>)> = terms
-            .iter()
-            .map(|(k, v)| {
-                let tokens = v.as_array()
-                    .map(|arr| arr.iter().filter_map(|x| x.as_str()).map(|s| s.to_string()).collect())
-                    .unwrap_or_default();
-                (k.clone(), tokens)
-            })
-            .collect();
-        let extra_for_extend: Vec<(&str, &[&str])> = extra.iter()
-            .map(|(k, v)| (k.as_str(), v.iter().map(|s| s.as_str()).collect::<Vec<_>>().as_slice()))
-            .collect::<Vec<_>>();
-        extend_term_map(&extra_for_extend);
+        insert_owned(&TERM_MAP, terms);
     }
-
     Ok(())
 }
+
+fn insert_owned(
+    target: &RwLock<HashMap<String, Vec<String>>>,
+    entries: &serde_json::Map<String, serde_json::Value>,
+) {
+    let mut map = target.write().unwrap();
+    for (phrase, tokens) in entries {
+        let tokens = tokens
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|x| x.as_str())
+                    .map(String::from)
+                    .collect()
+            })
+            .unwrap_or_default();
+        map.insert(phrase.clone(), tokens);
+    }
+}
+
 fn quant_re() -> Regex {
     Regex::new(
         r"(?i)\b(for every|for all|for any|for each|every|each|any|given|let \w+ be|let \w+ is)\b",
@@ -300,6 +307,22 @@ pub fn lean_contains_token(hay: &str, needle: &str) -> bool {
     hay.contains(needle)
 }
 
+/// Whether the Lean token `tok` appears in `body` as an operator of its own.
+///
+/// Plain substring matching would let `=` match inside `<=` or `:=` and `<`
+/// match inside `<=`, so those operators are checked against their neighbours.
+pub fn lean_has_token(body: &str, tok: &str) -> bool {
+    body.match_indices(tok).any(|(i, _)| {
+        let before = body[..i].chars().last();
+        let after = body[i + tok.len()..].chars().next();
+        match tok {
+            "=" => !matches!(before, Some('<' | '>' | ':' | '!' | '=')) && after != Some('='),
+            "<" | ">" => after != Some('='),
+            _ => true,
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,7 +361,3 @@ mod tests {
         assert!(terms.iter().any(|(p, _)| p == "custom type"));
     }
 }
-
-
-
-

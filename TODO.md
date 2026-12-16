@@ -61,6 +61,10 @@ Additional pre-existing defects fixed to reach a green baseline:
 - Verified: `cargo test -p tpt-syntaxis-corpus` (9 pass), `cargo clippy --workspace -- -D warnings`
   clean, `cargo fmt --all -- --check` clean. Running the example emitted `data/worklist.jsonl`
   with 13 items (all `expected_truth: true`).
+- **Restoration note:** the original `data/corpus/starter.json` was never committed and was lost from this checkout.
+  It was rebuilt as 14 entries: the 8 Phase 6 entries plus 6 reconstructed `nt-*`, `alg-*`, `real-001` entries.
+  The reconstructed statements were kernel-verified with Lean/Mathlib (`lake env lean`) but are not the original
+  Phase 1 statements. `cargo test -p tpt-syntaxis-corpus` passes (10/10). `data/worklist.jsonl` was not regenerated.
 
 ## Phase 2 — Correspondence verification (`tpt-syntaxis-correspond`, new crate)
 - [x] Build informal <-> formal faithfulness checker: flag dropped/altered hypotheses or scope mismatches between an informal statement and an LLM-drafted Lean formalization
@@ -222,4 +226,18 @@ artifacts are therefore submission-ready and the submission path is wired end-to
   - [x] Add more built-in relations/terms for broader domain coverage
   - [x] Add domain-specific candidate scripts in forge
   - [x] Add more domain-specific imports in forge and core
-- [ ] Expand to additional domains now that the pipeline is validated
+- [x] Expand to additional domains now that the pipeline is validated
+
+### Phase 6 — Domain expansion (deliverables)
+- New corpus input `data/corpus/domains.json` (tracked; `.gitignore` now ignores `data/*` except `data/corpus/`).
+  Four new domains, two entries each, all `expected_truth: true`: `logic`, `sets`, `combinatorics`, `inequalities`.
+- Forge: `candidate_scripts_for(domain)` tries domain-specific closing lemmas before the generic candidates;
+  `goal_imports` covers `∑`/`Finset`, `choose`, and `Set`; `tactic_imports` covers `nlinarith`.
+- Fixed `goal_to_pi` for multi-group binders (`{α : Type} (A B : Set α) : P` now becomes
+  `{α : Type} -> (A B : Set α) -> P`; previously the implicit group had no arrow and was invalid Lean).
+- Correspondence checker: relation tokens are matched directly in the formal body (`lean_has_token`), so
+  "power" → `^` and "subset" → `⊆` are recognized; `=` no longer matches inside `<=`. "square" also accepts `a * a`.
+- Fixed a pre-existing compile error in `analyze.rs::load_maps_from_json` (returned slices of temporaries).
+- Verified: `forge_prove <id> --emit` kernel-verified all 8 (`data/discoveries.jsonl`, 8 `Autoformalized` records).
+  `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo test --workspace` passes except
+  `loads_real_starter_corpus_and_emits_worklist`, because `data/corpus/starter.json` is absent from this checkout.
