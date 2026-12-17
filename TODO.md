@@ -255,11 +255,14 @@ Lean check: `data/candidates/harder.lean` (tracked; compiles with `lake env lean
 
 - [x] **C1 Nesbitt's inequality** — `a/(b+c) + b/(c+a) + c/(a+b) ≥ 3/2` for positive reals. Kernel-verified. No match found.
 - [x] **C2 Schur's inequality (t = 1)** — `Σ a(a−b)(a−c) ≥ 0` for non-negative reals. Kernel-verified via ordered case split. No match found.
-- [ ] **C3 Mantel's theorem** — a triangle-free simple graph on n vertices has at most ⌊n²/4⌋ edges. Not verified; needs a Lean formalization effort (graph API in `Combinatorics/SimpleGraph`).
+- [x] **C3 Mantel's theorem** — **covered, excluded.** Mathlib's `Combinatorics/SimpleGraph/Turan.lean` proves Turán's theorem, of which Mantel is the r = 2 case. Not checked as a one-line corollary in Lean.
+- [x] **C6 Principle of Inclusion/Exclusion** — for a finite family of finite sets, `|⋃ A_i| = Σ_{∅≠T} (−1)^{|T|+1} |⋂_{i∈T} A_i|`. Kernel-verified in `data/candidates/pie.lean`, no `sorry`. Mathlib only has the building block `Finset.sum_powerset_neg_one_pow_card`, and `docs/100.yaml` lists the theorem as unformalized.
 - [ ] **C4 Bell number recurrence** — `B(n+1) = Σ_k C(n,k) B(k)`. No Bell numbers in Mathlib by grep. Not verified; needs a definition of `B` in the statement.
 - [ ] **C5 Pick's theorem** — lattice polygon area formula. Not verified; probably a large project, and geometry support in Mathlib is limited.
 
+**Source for more candidates:** `.lake/packages/mathlib/docs/100.yaml` lists Wiedijk's 100 theorems with their Mathlib declarations. Entries with no `decl`/`decls` line are unformalized in this Mathlib version. Unformalized entries include: Ceva's theorem, Descartes' rule of signs, Morley's theorem, Pick's theorem, Pascal's hexagon, Feuerbach's theorem, Green's theorem, the Isoperimetric theorem, and the Central Limit Theorem. Most are hard, and geometry support in Mathlib is limited.
+
 ### Next steps
-1. Run `exact?`/name searches for C1–C2 in Mathlib, then ask a Mathlib maintainer (Zulip) whether they want them, since a PR's value depends on this.
-2. Formalize C3 (Mantel) as the next test of whether the pipeline can handle a harder combinatorics statement.
-3. Ignore the corpus for new submissions; add the chosen statements as a new corpus file under `data/corpus/`.
+1. Exact-name checks: `exact?` finds no Mathlib proof for C1 (Nesbitt) or C2 (Schur). Both are still not found; a maintainer should confirm before any PR.
+2. C6 (inclusion/exclusion) is the strongest current candidate: Lean-verified, not in Mathlib by grep or `100.yaml`, and `exact?` finds no proof. Next, get a maintainer's view before deciding whether to submit.
+3. Check C4 (Bell recurrence) and Descartes' rule of signs against Mathlib, then add the chosen statements as a new corpus file under `data/corpus/`.
