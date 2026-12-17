@@ -262,7 +262,31 @@ Lean check: `data/candidates/harder.lean` (tracked; compiles with `lake env lean
 
 **Source for more candidates:** `.lake/packages/mathlib/docs/100.yaml` lists Wiedijk's 100 theorems with their Mathlib declarations. Entries with no `decl`/`decls` line are unformalized in this Mathlib version. Unformalized entries include: Ceva's theorem, Descartes' rule of signs, Morley's theorem, Pick's theorem, Pascal's hexagon, Feuerbach's theorem, Green's theorem, the Isoperimetric theorem, and the Central Limit Theorem. Most are hard, and geometry support in Mathlib is limited.
 
+### Batch 1 (screened, 2026-12-17)
+27 statements were screened with `exact?`. 9 were closed by a single Mathlib lemma and dropped as duplicates (`Nat.le_of_dvd`, `Finset.card_union_add_card_inter`, `Finset.card_powerset`, `abs_sub_abs_le_abs_sub`, `Nat.totient_le`, `Nat.gcd_mul_lcm`, `mul_le_mul_of_nonneg_right`, `StrictMono.le_apply`, `Finset.card_le_of_subset`). The remaining statements were proved by hand in `data/candidates/batch1.lean`, which compiles with no `sorry`:
+- `c_odd_sum`, `c_sum_sq`, `c_fib_sum`, `c_six_dvd`, `c_cassini`, `c_sum_sq_choose`, `c_weighted_choose`, `c_sum_three_sq`, `c_ratio_ge_two`. (`c_two_pow_ge` was removed: Mathlib has `Nat.lt_two_pow`.)
+
+Status: 9 new statements proved, none checked against Mathlib beyond `exact?`. **None of these is submitted.**
+
+### Batch 2 and submission set (2026-12-17)
+Batch 2 (`data/candidates/batch2.lean`) adds 8 proved statements. Screening found three more duplicates, `Nat.two_pow_mul_factorial_le_factorial_two_mul`, `Nat.mul_le_mul_right`, and `sub_dvd_pow_sub_pow`. `c_hm_le_gm` was then removed because Mathlib has `harm_mean_le_geom_mean`.
+
+The submission set (`data/candidates/submission/SUBMISSION_SET.lean`) has **19 main results** plus a helper, all compiling with no `sorry`. The target was 20, and I did not find a 20th that holds up. The risk table is in `data/candidates/submission/SUBMISSION_SET.md`. Most items are elementary identities or power sums that Mathlib probably covers. Only Nesbitt and Schur are substantive, and neither is confirmed against Mathlib. **Recommendation: do not submit the set as it stands.**
+
+### Strong candidates (2026-12-17)
+Searching Mathlib's gaps rather than textbook identities found five results that compile with no `sorry`, use only the standard axioms, and have no `exact?` match. The manifest is `data/candidates/submission/STRONG_CANDIDATES.md`.
+- **Finite Erdős–Szekeres** (`data/candidates/erdos_szekeres.lean`): Mathlib has only the infinite version.
+- **Finite two-colour Ramsey** (`data/candidates/ramsey_finite.lean`).
+- **Mirsky's theorem** (`data/candidates/mirsky.lean`).
+- **Nesbitt** and **Schur (t = 1)**, from `harder.lean`.
+
+2026-12-18 additions: Rédei's theorem (`data/candidates/redei.lean`, strong), infinitely many primes ≡ 3 mod 4 (`data/candidates/primes_mod4.lean`, medium), and the consecutive-block divisibility lemma (`data/candidates/block_divisible.lean`, low). All compile with no `sorry`; details in `data/candidates/submission/STRONG_CANDIDATES.md`.
+
+These five supersede the 19-result list. The search found no Mathlib gap for Frobenius (already in `NumberTheory/FrobeniusNumber.lean`) or Kruskal–Katona (already present).
+
+**Not yet submitted.** Each still needs a Mathlib module placement, style review, and a maintainer's confirmation before any PR. The Phase 5 milestone remains open.
+
 ### Next steps
 1. Exact-name checks: `exact?` finds no Mathlib proof for C1 (Nesbitt) or C2 (Schur). Both are still not found; a maintainer should confirm before any PR.
-2. C6 (inclusion/exclusion) is the strongest current candidate: Lean-verified, not in Mathlib by grep or `100.yaml`, and `exact?` finds no proof. Next, get a maintainer's view before deciding whether to submit.
+2. C6 (inclusion/exclusion): **no PR.** The Lean proof is verified, but I'm not sure Mathlib would accept it, so it is not being submitted. Keep `data/candidates/pie.lean` as a verified artifact only.
 3. Check C4 (Bell recurrence) and Descartes' rule of signs against Mathlib, then add the chosen statements as a new corpus file under `data/corpus/`.
