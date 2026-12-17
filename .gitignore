@@ -1,6 +1,7 @@
 /target
 /data/*
 !/data/corpus/
+!/data/candidates/
 *.olean
 .lake/
 lake-manifest.json

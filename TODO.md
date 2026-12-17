@@ -123,7 +123,7 @@ Additional pre-existing defects fixed to reach a green baseline:
 - **Milestone result (run `cargo run -p tpt-syntaxis-forge --example forge_prove --emit`):**
   4/5 easy starter statements were formally proven and kernel-verified — `nt-003` (positivity),
   `alg-001` (ring), `alg-002` (ring), `real-001` (ring) — and written to `data/discoveries.jsonl`
-  as `Autoformalized` (previously-missing, non-trivial). `nt-002` (`0 <= a*a` over Int) correctly
+  as `Autoformalized`. **Correction (Phase 7):** these statements are *not* previously-missing; every corpus statement already exists in Mathlib or follows from one Mathlib lemma. `nt-002` (`0 <= a*a` over Int) correctly
   **failed closed**: `positivity`/`simp` do not close it, so the kernel rejected it and it was
   NOT recorded — demonstrating "Lean kernel is the sole source of truth".
 
@@ -241,3 +241,25 @@ artifacts are therefore submission-ready and the submission path is wired end-to
 - Verified: `forge_prove <id> --emit` kernel-verified all 8 (`data/discoveries.jsonl`, 8 `Autoformalized` records).
   `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo test --workspace` passes except
   `loads_real_starter_corpus_and_emits_worklist`, because `data/corpus/starter.json` is absent from this checkout.
+
+## Phase 7 — Find statements Mathlib lacks (replanning Phase 5)
+
+### Finding: the corpus contains no Mathlib-new results
+Checked all 14 `data/corpus/starter.json` statements in Lean against the local Mathlib (v4.12.0): each is proved by a single existing lemma (`And.symm`, `em`, `Set.inter_subset_left`, `Set.subset_union_left`, `Finset.sum_range_id_mul_two`, `Nat.sum_range_choose`, `Nat.le_add_right`, `Nat.add_assoc`, `mul_self_nonneg`, `abs_nonneg`, `mul_comm`, `sq_sub_sq`, `add_comm`), or for `ineq-001` a `two_mul_le_add_sq` + `nlinarith` step. So the Phase 5 Mathlib PRs built from these would be duplicates and should not be submitted. The Phase 3/5 "previously-missing" wording above was wrong.
+
+### Already formalized in Mathlib (do not pick)
+Heron's formula and the reciprocal-triangular-numbers sum (both in `Archive/Wiedijk100Theorems`), Erdős–Szekeres (infinitary form, `Order/OrderIsoNat.lean`), Hall's marriage theorem, Little Wedderburn, Erdős–Ginzburg–Ziv, Catalan numbers, Pythagorean triples, Lucas' theorem, Vandermonde, derangements, perfect numbers, divergence of prime reciprocals, Königsberg, ballot problem, birthday problem, friendship graphs, Abel–Ruffini.
+
+### Candidates
+Lean check: `data/candidates/harder.lean` (tracked; compiles with `lake env lean`). Absence was checked only by grep over `Mathlib/` and `Archive/`, not by an exhaustive search, so each one still needs a `exact?`/name search and maintainer confirmation before submission.
+
+- [x] **C1 Nesbitt's inequality** — `a/(b+c) + b/(c+a) + c/(a+b) ≥ 3/2` for positive reals. Kernel-verified. No match found.
+- [x] **C2 Schur's inequality (t = 1)** — `Σ a(a−b)(a−c) ≥ 0` for non-negative reals. Kernel-verified via ordered case split. No match found.
+- [ ] **C3 Mantel's theorem** — a triangle-free simple graph on n vertices has at most ⌊n²/4⌋ edges. Not verified; needs a Lean formalization effort (graph API in `Combinatorics/SimpleGraph`).
+- [ ] **C4 Bell number recurrence** — `B(n+1) = Σ_k C(n,k) B(k)`. No Bell numbers in Mathlib by grep. Not verified; needs a definition of `B` in the statement.
+- [ ] **C5 Pick's theorem** — lattice polygon area formula. Not verified; probably a large project, and geometry support in Mathlib is limited.
+
+### Next steps
+1. Run `exact?`/name searches for C1–C2 in Mathlib, then ask a Mathlib maintainer (Zulip) whether they want them, since a PR's value depends on this.
+2. Formalize C3 (Mantel) as the next test of whether the pipeline can handle a harder combinatorics statement.
+3. Ignore the corpus for new submissions; add the chosen statements as a new corpus file under `data/corpus/`.
