@@ -68,3 +68,24 @@ Still open from the search: Dilworth's theorem, Dirac and Ore (Hamiltonian cycle
 - Proof: strong induction on the sign-change count. Between consecutive positive roots of `p`, the operator `X·p' - k·p` (with `k` the index of the first sign change) has a root (Rolle on `p/X^k`). Multiplicities drop by at most one (`mult_drop`). At the first sign change the operator lowers the count by exactly one (`sign_step`). With no sign change, the leading coefficient fixes a sign for all x > 0, so there are no positive roots.
 - Compiles, no `sorry`, standard axioms only.
 - Rating: Strong. It is a classical theorem, absent from Mathlib, and the statement is the full multiplicity form.
+
+## Added 2026-12-18: Pappus' theorem, normal form (C18)
+- File: `data/candidates/pappus.lean`. Mathlib has no Pappus result (grep: no matches). Wiedijk 100 lists it as unformalized in the Pascal/Pappus family.
+- `pappus_coord`: A, B, C on the x-axis and A', B', C' on the line x = p. Intersections X = AB'∩A'B, Y = BC'∩B'C, Z = CA'∩C'A are collinear. Each intersection is given by its two line equations, and the non-degeneracy hypotheses are that the three 2×2 determinants are nonzero.
+- Proof: each intersection is solved explicitly by Cramer's rule, then the collinearity determinant is a rational identity checked by `field_simp; ring`.
+- Compiles, no `sorry`, standard axioms only (see check).
+- Rating: Medium. It is a classical theorem absent from Mathlib, but the statement is in normal coordinates. A maintainer would want the affine-invariant version in general position, which needs an extra change-of-coordinates lemma.
+
+## Added 2026-12-18: Dilworth's theorem (C19)
+- File: `data/candidates/dilworth.lean`. Mathlib has no Dilworth theorem (grep: no matches).
+- `dilworth`: for a finite set `S` in a partial order where every antichain inside `S` has at most `w` elements, there is a labelling `g` with values below `w` on `S` such that two elements of `S` with equal labels are comparable. So `S` is covered by `w` chains.
+- Proof: Hall's marriage theorem (Mathlib `Finset.all_card_le_biUnion_card_iff_exists_injective`) gives a matching of each element of `S` to a strictly larger element of `S` or to one of `w` dummies. The Hall condition follows from the antichain bound: in any Y ⊆ S, the minimal elements form an antichain of size ≤ w, and the rest lie above something in Y. Each element then follows its matching chain to a dummy endpoint. Two elements with the same endpoint lie on one backward path, so they are comparable.
+- Compiles, no `sorry`, standard axioms only (see check).
+- Rating: Strong. Classical, absent from Mathlib, and the statement is the full finite form.
+
+## Added 2026-12-18: König's theorem (C20)
+- File: `data/candidates/konig.lean`. Theorems: `matching_le_cover` (weak duality) and `konig`, which gives a matching and a vertex cover of equal size for a finite bipartite relation `r : α → β → Prop`.
+- Mathlib check: no König theorem (grep for "vertex cover" finds only cardinal and Königsberg hits). Hall's theorem is present and is used in the proof, via `Finset.all_card_le_biUnion_card_iff_exists_injective`.
+- Proof: deficiency form of Hall. Extra dummy right vertices absorb the deficiency; the cover is `(univ \ S, N(S))` for a set `S` attaining the maximum deficiency.
+- Status: 0 sorry, standard axioms only (`propext`, `Classical.choice`, `Quot.sound`).
+- Rating: Strong for the statement; it is a classical result, but the relation-based form is a restatement and not in graph-library style.
