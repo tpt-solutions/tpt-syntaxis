@@ -22,7 +22,32 @@ Mathlib checks: `exact?` on each statement finds no proof, and grep of `.lake/pa
 
 Redei is stated for any relation total on distinct vertices. A tournament is the case with exactly one arc per pair, and the proof does not use exclusivity.
 
-Still open from the search: Dilworth's theorem, Dirac and Ore (Hamiltonian cycles), Brooks, Menger, Cayley's formula, Erdős–Ko–Rado, and the Stirling/Bell numbers. None has a Mathlib formalization in the grep, but each is a larger project.
+Still open from the search: Dirac and Ore (Hamiltonian cycles), Brooks, Menger, Cayley's formula, Erdős–Ko–Rado, and the Stirling/Bell numbers. None has a Mathlib formalization in the grep, but each is a larger project.
+
+## Consolidated ratings (2026-12-18)
+
+These ratings are my own judgement, not a maintainer's. Mathlib checks are grep and `exact?` only.
+
+| # | Result | Rating | Reason |
+|---|--------|--------|--------|
+| 1 | Finite Erdős–Szekeres | Medium | Classical and absent in finite form; the proof is short and combinatorial. |
+| 2 | Finite two-colour Ramsey | Medium | Classical; the bound is existential, not explicit. |
+| 3 | Mirsky | Medium | Short, dual of Dilworth; easy to read. |
+| 4 | Nesbitt | Low | Textbook inequality; of little interest to Mathlib. |
+| 5 | Schur, t = 1 | Low | Textbook inequality. |
+| 6 | Rédei | Strong | Classical, absent from Mathlib. |
+| 7 | Primes ≡ 3 (mod 4) | Medium | Elementary and classical. Mathlib has primes ≡ 1 (mod k) (`PrimesCongruentOne.lean`) but no general Dirichlet theorem in this version. |
+| 8 | Block divisibility | Low | Olympiad-level lemma. |
+| C13 | Ceva | Medium | Coordinate-specific statement. |
+| C14 | Menelaus | Medium | Coordinate-specific; submit with Ceva. |
+| C15 | Desargues | Medium–Strong | Coordinate form; a maintainer would likely ask for a projective version. |
+| C16 | Infinite Ramsey for pairs | Strong | On Wiedijk's list; general statement. |
+| C17 | Descartes' rule of signs | Strong | Full multiplicity form. |
+| C18 | Pappus (normal form) | Medium | Normal coordinates only. |
+| C19 | Dilworth | Strong | Full finite form, absent from Mathlib. |
+| C20 | König | Strong | Relation-based form; a restatement risk in the graph library. |
+
+Excluded: Erdős–Gallai sufficiency (open, see `erdos_gallai_partial.md`). The necessity half is a partial result, not a candidate.
 
 ## Statement notes
 - **Erdős–Szekeres:** `N = (r-1)(s-1)+1` distinct reals indexed by `Fin N`. Conclusion: an increasing subsequence of length at least `r`, or a decreasing one of length at least `s`. Subsequences are lists read earliest-first.
