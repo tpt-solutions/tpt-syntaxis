@@ -54,3 +54,10 @@ Still open from the search: Dilworth's theorem, Dirac and Ore (Hamiltonian cycle
 - Proof: each intersection's barycentric coefficients are forced by the two parameterizations (`desargues_step`, via `coeff_zero_of_det`). The collinearity determinant then factors as the triangle's determinant times the Menelaus-type expression, which vanishes.
 - Compiles, no `sorry`, standard axioms only (see check below).
 - Rating: Medium–Strong. It is a classical theorem with no Mathlib formalization, but the coordinate form is less general than Mathlib's projective setting, so a maintainer would likely ask for a projective or affine-space version.
+
+## Added 2026-12-18: Infinite Ramsey theorem for pairs (C16)
+- File: `data/candidates/infinite_ramsey.lean`. Listed as unformalized in Wiedijk's 100 (`docs/100.yaml`: "Ramsey's Theorem"). No infinite pair-colouring Ramsey statement in Mathlib.
+- `infinite_ramsey_pairs`: every colouring `c : ℕ → ℕ → Bool` has an infinite set `S` and a colour `β` such that all pairs `i < j` in `S` have colour `β`.
+- Proof: diagonal refinement. Each step keeps an infinite set, takes its least element as pivot, and refines to the infinite colour class of the pivot. Pigeonhole over `Bool` (`Finite.exists_infinite_fiber`) then picks a stage colour that repeats infinitely often.
+- Compiles, no `sorry`, standard axioms only.
+- Rating: Strong. It is an open item on the Wiedijk list, the statement is general, and it is not a restatement of an existing Mathlib lemma. The finite version (C-finite Ramsey, earlier entry) is a separate candidate.
