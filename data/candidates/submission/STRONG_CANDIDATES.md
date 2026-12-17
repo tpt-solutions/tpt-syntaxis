@@ -61,3 +61,10 @@ Still open from the search: Dilworth's theorem, Dirac and Ore (Hamiltonian cycle
 - Proof: diagonal refinement. Each step keeps an infinite set, takes its least element as pivot, and refines to the infinite colour class of the pivot. Pigeonhole over `Bool` (`Finite.exists_infinite_fiber`) then picks a stage colour that repeats infinitely often.
 - Compiles, no `sorry`, standard axioms only.
 - Rating: Strong. It is an open item on the Wiedijk list, the statement is general, and it is not a restatement of an existing Mathlib lemma. The finite version (C-finite Ramsey, earlier entry) is a separate candidate.
+
+## Added 2026-12-18: Descartes' rule of signs (C17)
+- File: `data/candidates/descartes.lean`. Mathlib has no Descartes result (grep: no matches). Wiedijk 100 lists it as unformalized.
+- `descartes_rule`: for `p ≠ 0` real, `posRootSum p ≤ Vp p`. `posRootSum p` counts positive roots with multiplicity. `Vp p` counts sign changes among the nonzero coefficients.
+- Proof: strong induction on the sign-change count. Between consecutive positive roots of `p`, the operator `X·p' - k·p` (with `k` the index of the first sign change) has a root (Rolle on `p/X^k`). Multiplicities drop by at most one (`mult_drop`). At the first sign change the operator lowers the count by exactly one (`sign_step`). With no sign change, the leading coefficient fixes a sign for all x > 0, so there are no positive roots.
+- Compiles, no `sorry`, standard axioms only.
+- Rating: Strong. It is a classical theorem, absent from Mathlib, and the statement is the full multiplicity form.
