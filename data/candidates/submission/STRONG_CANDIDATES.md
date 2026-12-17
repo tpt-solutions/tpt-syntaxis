@@ -1,0 +1,56 @@
+# Strong candidates (supersedes the 19-result list in SUBMISSION_SET.md)
+
+All files compile with `lake env lean` on the pinned Mathlib (v4.12.0), contain no `sorry`, and depend only on `propext`, `Classical.choice`, `Quot.sound`.
+
+Mathlib checks: `exact?` on each statement finds no proof, and grep of `.lake/packages/mathlib/Mathlib` finds no formalization. Grep is not exhaustive, and a maintainer must still confirm absence and value.
+
+| # | Result | File | Theorem(s) | Mathlib check |
+|---|--------|------|------------|---------------|
+| 1 | Finite Erdős–Szekeres (1935) | `data/candidates/erdos_szekeres.lean` | `erdos_szekeres_finite` | Only the infinite version exists (`exists_increasing_or_nonincreasing_subseq`, `Order/OrderIsoNat.lean`). |
+| 2 | Finite two-colour Ramsey theorem | `data/candidates/ramsey_finite.lean` | `ramsey_finite` | No finite Ramsey statement; `docs/100.yaml` lists Ramsey's theorem as unformalized. |
+| 3 | Mirsky's theorem (dual of Dilworth) | `data/candidates/mirsky.lean` | `mirsky` | No Mirsky or Dilworth result. |
+| 4 | Nesbitt's inequality | `data/candidates/harder.lean` | `nesbitt` | No match. |
+| 5 | Schur's inequality, t = 1 | `data/candidates/harder.lean` | `schur_deg1` (uses `schur_ordered`) | No match. |
+
+### Added 2026-12-18
+
+| # | Result | File | Theorem | Mathlib check | Value |
+|---|--------|------|---------|---------------|-------|
+| 6 | Rédei's theorem: every tournament has a Hamiltonian path | `data/candidates/redei.lean` | `redei` | No tournament theory in Mathlib; `exact?` finds no proof. | Strong |
+| 7 | Infinitely many primes ≡ 3 (mod 4) | `data/candidates/primes_mod4.lean` | `primes_mod_four_infinite` | Mathlib has primes ≡ 1 (mod k) only; `exact?` finds no proof. | Medium (may follow from Dirichlet's theorem once Mathlib has it) |
+| 8 | Consecutive block sum divisible by n | `data/candidates/block_divisible.lean` | `consecutive_block_divisible` | `exact?` finds no proof. | Low (olympiad-level lemma) |
+
+Redei is stated for any relation total on distinct vertices. A tournament is the case with exactly one arc per pair, and the proof does not use exclusivity.
+
+Still open from the search: Dilworth's theorem, Dirac and Ore (Hamiltonian cycles), Brooks, Menger, Cayley's formula, Erdős–Ko–Rado, and the Stirling/Bell numbers. None has a Mathlib formalization in the grep, but each is a larger project.
+
+## Statement notes
+- **Erdős–Szekeres:** `N = (r-1)(s-1)+1` distinct reals indexed by `Fin N`. Conclusion: an increasing subsequence of length at least `r`, or a decreasing one of length at least `s`. Subsequences are lists read earliest-first.
+- **Ramsey:** colourings `c i j` are read only for `i < j`. For all `k l` there is `N` such that every colouring of `range N` has a red `k`-clique or a blue `l`-clique. The proof uses the bound `rf k l` from a recursion. This is an existence statement, not an explicit bound.
+- **Mirsky:** the hypothesis bounds the length of chains in a partial order by `k`. The conclusion is a labelling into `k` levels, strictly increasing along `<`, so each level is an antichain.
+- **Nesbitt and Schur:** textbook inequalities. Substantive, but less novel than the three above.
+
+## Before any PR
+1. Place each result in its Mathlib module and follow Mathlib naming and docstring style.
+2. Ask on Zulip whether maintainers want each result. Do not submit without that check.
+3. Remove the `c_*` results from the weak set; they are not part of this submission.
+
+## Added 2026-12-18: Ceva's theorem (C13)
+- File: `data/candidates/ceva.lean`. Mathlib has no Ceva or Menelaus result (grep: no matches).
+- `ceva_coef_zero`: affine independence in ℝ × ℝ (nonzero determinant) forces a linear relation with coefficients summing to zero to be trivial.
+- `ceva_concurrent_iff`: for points on the open sides with parameters `d, e, f ∈ (0,1)`, the three cevians are concurrent iff `(1-d)(1-e)(1-f) = d e f`.
+- Compiles, no `sorry`, standard axioms only. Two unused hypotheses (`hd`, `he`, `he'`) remain as linter warnings in the forward direction.
+- Rating: Medium. It is a standard textbook result, the statement is coordinate-specific, and it would need reformulation for Mathlib's affine geometry API before any PR.
+
+## Added 2026-12-18: Menelaus' theorem (C14)
+- File: `data/candidates/menelaus.lean`. Mathlib has no Menelaus result (grep: no matches).
+- `menelaus_collinear_iff`: for a non-degenerate triangle in ℝ × ℝ with D, E, F on lines BC, CA, AB (parameters unrestricted), the points are collinear iff `d e f + (1-d)(1-e)(1-f) = 0`. Collinearity is stated as a vanishing determinant.
+- Compiles, no `sorry`, standard axioms only.
+- Rating: Medium, for the same reasons as Ceva. Ceva and Menelaus are better submitted together, since they share the coordinate setup.
+
+## Added 2026-12-18: Desargues' theorem (C15)
+- File: `data/candidates/desargues.lean`. Mathlib has no Desargues result (grep: no matches).
+- `desargues`: triangles ABC and A'B'C' with A' = O + t(A-O), B' = O + u(B-O), C' = O + v(C-O) are perspective from O. The intersections X = AB ∩ A'B', Y = BC ∩ B'C', Z = CA ∩ C'A' are collinear. Non-degeneracy hypotheses: O is off the three lines through pairs of the triangle, and `t, u, v` are pairwise distinct so the corresponding lines are not parallel.
+- Proof: each intersection's barycentric coefficients are forced by the two parameterizations (`desargues_step`, via `coeff_zero_of_det`). The collinearity determinant then factors as the triangle's determinant times the Menelaus-type expression, which vanishes.
+- Compiles, no `sorry`, standard axioms only (see check below).
+- Rating: Medium–Strong. It is a classical theorem with no Mathlib formalization, but the coordinate form is less general than Mathlib's projective setting, so a maintainer would likely ask for a projective or affine-space version.
