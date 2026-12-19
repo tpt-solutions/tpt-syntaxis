@@ -10,8 +10,8 @@ Ratings are my own judgement, not a maintainer's.
 
 | Rating | Count | Target |
 |--------|-------|--------|
-| Strong (compiled, no sorry, absent from Mathlib) | 17 | 50 |
-| Medium (compiled, no sorry, absent from Mathlib) | 9 | — |
+| Strong (compiled, no sorry, absent from Mathlib) | 21 | 50 |
+| Medium (compiled, no sorry, absent from Mathlib) | 12 | — |
 | Medium (compiled, no sorry, absent from Mathlib) | 1 | — |
 
 Strong so far: Rédei (tournament Hamiltonian path), infinite Ramsey for pairs, Descartes' rule of signs, Dilworth, König, Lovász Local Lemma (symmetric, finite weighted-space form), Sylvester–Gallai, Cayley's formula (labelled trees = n^(n-2)), Euler's distinct-parts = odd-parts theorem (multiplicity-function form), finite Schur theorem (x = y allowed).
@@ -44,6 +44,13 @@ Strong so far: Rédei (tournament Hamiltonian path), infinite Ramsey for pairs, 
 | Kővári–Sós–Turán (counting form) | `kovari_sos_turan_count.lean` | Medium | 2026-12-21 |
 | Cauchy–Binet (factorial form over all f) | `cauchy_binet_factorial.lean` | Medium | 2026-12-21 |
 | Cauchy–Binet (subset form, standard statement) | `cauchy_binet_subset.lean` | Strong (my judgement; subset form proof is about 200 lines with a fibre and sign argument) | 2026-12-21 |
+| Mantel (triangle-free edge bound, 4·E ≤ n²) | `mantel_theorem.lean` | Medium | 2026-12-21 |
+| Hamming (sphere-packing) bound | `hamming_bound.lean` | Medium | 2026-12-21 |
+| Gallai–Roy (longest directed path) | `gallai_roy.lean` | Medium | 2026-12-21 |
+| Ballot theorem (strict, positive prefixes) | `ballot_theorem.lean` | Strong | 2026-12-21 |
+| Erdős–Rado sunflower lemma | `sunflower_lemma.lean` | Strong | 2026-12-21 |
+| Mycielski (triangle-free, arbitrarily large chromatic number) | `mycielski_theorem.lean` | Strong | 2026-12-21 |
+| Gale–Shapley (stable marriage existence) | `stable_marriage.lean` | Strong | 2026-12-21 |
 | Sylvester–Gallai | `sylvester_gallai.lean` | Strong (statement: finite point set in ℝ² not all collinear has an ordinary line; proof by Kelly's minimal-distance argument, squared distances, no square roots) | 2026-12-19 |
 
 ## Parked (do not resume without a decision)
@@ -315,3 +322,73 @@ Mathlib check: `grep -i "Cauchy.Binet"` over Mathlib: 0 hits (done before the fa
 Proof: the factorial form gives m!·det(AB) = Σ over all f of D(f), where D(f) = det(A_f)·det(B_f). D is invariant under f ↦ f∘σ (sign squared is 1, so the two sign factors cancel). Each non-injective f gives D(f) = 0 (repeated column). Each injective f has exactly one σ with f∘σ strictly monotone (`Tuple.sort`), so Σ_f D(f) = (1/m!)·Σ_σ Σ_f [f∘σ strictly monotone]·D(f) = (1/m!)·m!·Σ_{f strictly monotone} D(f). Cancel m! (characteristic zero, integral domain).
 
 Compiles, exit 0, no sorry, one hypothesis set `[IsDomain R] [CharZero R]`, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (the subset form is the textbook statement; the proof is longer than the other Medium items).
+
+## Mantel's theorem (triangle-free edge bound)
+
+File `data/candidates/mantel_theorem.lean`, namespace `Mantel`. Main result `Mantel.mantel (n) (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (hT : ∀ u v w, G.Adj u v → G.Adj v w → G.Adj u w → False) : 4 * G.edgeFinset.card ≤ n * n`. The bound is stated without division (4|E| ≤ n², i.e. |E| ≤ n²/4).
+
+Mathlib check: `grep -ril "Mantel"` over Mathlib: 0 hits.
+
+Proof: for an edge uv the neighbourhoods of u and v are disjoint (a common neighbour would be a triangle), so deg u + deg v ≤ n. Summing over ordered adjacent pairs gives 2·Σ deg² ≤ n·Σ deg = 2n|E|. Cauchy–Schwarz (`sq_sum_le_card_mul_sum_sq`) gives (2|E|)² ≤ n·Σ deg² ≤ n²|E|, hence 4|E| ≤ n² when |E| > 0.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Medium, my own judgement (short classical argument, comparable to KST).
+
+## Hamming (sphere-packing) bound
+
+File `data/candidates/hamming_bound.lean`, namespace `HammingBound`. Main result `HammingBound.hamming_bound (n t) (C : Finset (Fin n → Bool)) (hC : ∀ x ∈ C, ∀ y ∈ C, x ≠ y → 2*t+1 ≤ hammingDist x y) : C.card * ∑ i ∈ range (t+1), n.choose i ≤ 2^n`.
+
+Mathlib check: `InformationTheory/Hamming.lean` defines `hammingDist` and the triangle inequality, but there is no sphere-packing or Hamming bound (grep for "Hamming" bound and "sphere" returns no counting lemma).
+
+Proof: the radius-t balls around codewords are pairwise disjoint (a common word would give distance ≤ 2t). Each ball has exactly Σ_{i≤t} C(n,i) elements: w ↦ its difference set is a bijection onto subsets of size ≤ t, with inverse D ↦ "flip the coordinates in D". Summing the ball sizes over C gives |C|·Σ ≤ 2ⁿ.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Medium, my own judgement (a standard counting argument, comparable to KST and Mantel).
+
+## Gallai–Roy (longest directed path)
+
+File `data/candidates/gallai_roy.lean`, namespace `GallaiRoy`. Main result `GallaiRoy.gallai_roy {V} (G : SimpleGraph V) (D : V → V → Prop) (hcov : ∀ u v, G.Adj u v → D u v ∨ D v u) (L : ℕ) (hL : ∀ p : List V, p.Chain' D → p.length ≤ L) : G.Colorable L`. Read: if every directed path has at most L vertices, G is L-colourable. Contrapositive: every orientation of G with χ(G) > L has a directed path on L+1 vertices.
+
+Mathlib check: grep for "Gallai", "Roy" and "longest path" colouring: 0 hits. The directed-path library in Mathlib (`List.Chain'`) is used but no Gallai–Roy result.
+
+Proof: for each v, let f(v) be the largest number of vertices of a directed path ending at v (the sup of a bounded nonempty set of ℕ). If D u v then appending v to a longest path ending at u gives f(u)+1 ≤ f(v). So adjacent vertices get different values, and values lie in {1..L}, giving an L-colouring. Note that no acyclicity assumption is needed: a directed cycle would give arbitrarily long chains, which the hypothesis rules out.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). The hypothesis `D ⊆ Adj` was dropped as unused, which makes the statement stronger. Rating: Medium, my own judgement (a classical argument with a short proof).
+
+## Ballot theorem (strict form)
+
+File `data/candidates/ballot_theorem.lean`, namespace `BallotTheorem`. Words are `Fin m → Bool` (true = vote for A). `G m k` counts words of length m with k trues whose every nonempty prefix has strictly more trues than falses (`Ballot`). Main result `BallotTheorem.ballot_count (a b : ℕ) (hab : b ≤ a) : ((a:ℤ)+b) * (G (a+b) a : ℤ) = ((a:ℤ)-b) * ((a+b).choose a : ℤ)`. That is, the count is (a−b)/(a+b)·C(a+b, a), stated without division. For a = b the count is 0 (for a+b ≥ 1).
+
+Mathlib check: `grep -ril ballot` over Mathlib: 0 hits.
+
+Proof: (1) Split on the last letter (`Fin.snocEquiv`). Appending a letter to a ballot word keeps the prefix conditions, and the only new condition is the final balance 2k − (m+1) > 0. This gives G(m+1,k) = G(m,k−1) + G(m,k) when m+1 < 2k, and 0 otherwise. (2) Induction on a+b. With t = a+b−1, the two recursive counts satisfy t·N₁ = (a−b−1)·C₁ and t·N₂ = (a−b+1)·C₂, and Pascal plus the identity a·C₂ = b·C₁ close the step via one integer `linear_combination`. (3) The case b = 0 needs G(a,a) = 1, which follows from the recurrence.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (a classical theorem, not in Mathlib, with a substantive recurrence and binomial argument).
+
+## Erdős–Rado sunflower lemma
+
+File `data/candidates/sunflower_lemma.lean`, namespace `Sunflower`. Main result `Sunflower.sunflower_lemma (p k : ℕ) : ∀ F : Finset (Finset α), (∀ s ∈ F, s.card = k) → k! * (p−1)^k < F.card → ∃ S ⊆ F, S.card = p ∧ ∃ C, ∀ s ∈ S, ∀ t ∈ S, s ≠ t → s ∩ t = C`. A family of more than k!(p−1)^k distinct k-sets contains a sunflower with p petals.
+
+Mathlib check: `grep -ril sunflower` over Mathlib: 0 hits.
+
+Proof (induction on k): take a maximal pairwise-disjoint subfamily M. If |M| ≥ p, p of its members form a sunflower with empty core. Otherwise the union U of M has at most (k+1)(p−1) elements, and every member of F meets U (by maximality). Pigeonhole gives x ∈ U lying in more than k!(p−1)^k members. Remove x from those members to get a family of k-sets, apply the induction hypothesis, and put x back into the petals. The core is then insert x C′.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (a classical theorem, not in Mathlib, with a non-trivial induction and pigeonhole argument).
+
+## Mycielski's theorem (triangle-free graphs of large chromatic number)
+
+File `data/candidates/mycielski_theorem.lean`, namespace `Mycielski`. Main result `Mycielski.mycielski (n : ℕ) : ∃ (V : Type), Finite V ∧ ∃ G : SimpleGraph V, TriFree G ∧ ¬ G.Colorable n`. `TriFree G` says no three pairwise adjacent vertices. The construction is `myc G` on `V ⊕ V ⊕ Unit` (originals, shadows, apex).
+
+Mathlib check: `grep -ril mycielski` over Mathlib: 0 hits.
+
+Proof: (1) `tri_free_myc`: if G is triangle-free, so is M(G) (shadows are pairwise non-adjacent, the apex is adjacent only to shadows, and a triangle through one shadow gives a triangle in G). (2) `myc_colorable`: a proper (k+1)-colouring C of M(G) gives a proper k-colouring of G. Let a be the apex colour; send v to C(v) if C(v) ≠ a, and to C(v') otherwise. This lands in colours ≠ a, and adjacent vertices stay distinct. Relabel the k colours ≠ a to Fin k. (3) Induction on n, starting from the one-vertex graph (not 0-colourable), applying M at each step.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (a classical construction with a non-trivial colouring argument, not in Mathlib).
+
+## Gale–Shapley: stable matching exists
+
+File `data/candidates/stable_marriage.lean`, namespace `StableMarriage`. Main result `StableMarriage.stable_marriage (rm rw : Fin n → Fin n → Fin n) : ∃ μ : Fin n ≃ Fin n, ∀ m w, ¬ (rm m w < rm m (μ m) ∧ rw w m < rw w (μ.symm w))`. `rm m w` is man m's rank for woman w (lower is better), `rw w m` the woman's rank for man m. No injectivity is assumed, so ties are allowed and stability is the strict-preference notion.
+
+Mathlib check: `grep -ril "stable marriage\|Gale.Shapley"` over Mathlib: 0 hits.
+
+Proof: deferred acceptance is run as a state machine, not as an algorithm. The state is (P, hw): P m = women m has proposed to, hw w = man w holds. Three invariants are kept: each man is held at most once; a woman who has received a proposal holds a man she ranks at least as high as every proposer; if a man has a better-ranked woman (than his current partner) then he has proposed to her. Each step adds one proposal, so the total number of proposals (bounded by n²) increases, and a terminal state is reached. At a terminal state every man is engaged (otherwise every woman has been proposed to and is held by a distinct man, which is a contradiction by counting). Then any blocking pair violates an invariant.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (the Gale–Shapley theorem, absent from Mathlib, with a non-trivial invariant argument).
