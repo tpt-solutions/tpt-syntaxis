@@ -10,8 +10,8 @@ Ratings are my own judgement, not a maintainer's.
 
 | Rating | Count | Target |
 |--------|-------|--------|
-| Strong (compiled, no sorry, absent from Mathlib) | 22 | 50 |
-| Medium (compiled, no sorry, absent from Mathlib) | 13 | — |
+| Strong (compiled, no sorry, absent from Mathlib) | 27 | 50 |
+| Medium (compiled, no sorry, absent from Mathlib) | 15 | — |
 | Medium (compiled, no sorry, absent from Mathlib) | 1 | — |
 
 Strong so far: Rédei (tournament Hamiltonian path), infinite Ramsey for pairs, Descartes' rule of signs, Dilworth, König, Lovász Local Lemma (symmetric, finite weighted-space form), Sylvester–Gallai, Cayley's formula (labelled trees = n^(n-2)), Euler's distinct-parts = odd-parts theorem (multiplicity-function form), finite Schur theorem (x = y allowed).
@@ -24,7 +24,10 @@ Strong so far: Rédei (tournament Hamiltonian path), infinite Ramsey for pairs, 
 | Finite two-colour Ramsey | `ramsey_finite.lean` | Medium | 2026-12-18 |
 | Mirsky | `mirsky.lean` | Medium | 2026-12-18 |
 | Nesbitt | `harder.lean` | Low | 2026-12-18 |
+| Schur product theorem (Hadamard product of PSD matrices is PSD) | `schur_product.lean` | Strong (my judgement; uses Mathlib's Gram-form characterisation of PosSemidef) | 2026-12-21 |
 | Schur t=1 | `harder.lean` | Low | 2026-12-18 |
+| Nesbitt's inequality (a/(b+c) + b/(c+a) + c/(a+b) ≥ 3/2) | `nesbitt_inequality.lean` | Medium (short elementary inequality) | 2026-12-21 |
+| Schur product theorem (Hadamard product of PSD matrices is PSD) | `schur_product.lean` | Strong (my judgement; uses Mathlib's Gram-form characterisation of PosSemidef) | 2026-12-21 |
 | Rédei | `redei.lean` | Strong | 2026-12-18 |
 | Primes ≡ 3 mod 4 | `primes_mod4.lean` | Medium | 2026-12-18 |
 | Block divisibility | `block_divisible.lean` | Low | 2026-12-18 |
@@ -53,6 +56,13 @@ Strong so far: Rédei (tournament Hamiltonian path), infinite Ramsey for pairs, 
 | Gale–Shapley (stable marriage existence) | `stable_marriage.lean` | Strong | 2026-12-21 |
 | Caro–Wei (independence number ≥ Σ 1/(d+1)) | `caro_wei.lean` | Medium | 2026-12-21 |
 | Matrix-tree theorem (Kirchhoff, spanning-tree count = det of reduced Laplacian) | `matrix_tree.lean` | Strong (my judgement; loopless multigraph form, proved via Cauchy–Binet + leaf-induction for unimodularity) | 2026-12-21 |
+| Graham–Pollak (K_n edge-decomposed into t bicliques needs t ≥ n−1) | `graham_pollak.lean` | Strong (my judgement; linear-algebra kernel argument, not a textbook-length proof) | 2026-12-21 |
+| Oddtown (odd sets, pairwise even intersections ⇒ m ≤ n) | `oddtown.lean` | Strong (my judgement; linear algebra over GF(2)) | 2026-12-21 |
+| Fisher-type inequality (distinct sets, constant pairwise intersection λ>0 ⇒ m ≤ n) | `fisher_intersections.lean` | Strong (my judgement; Gram-matrix rank argument) | 2026-12-21 |
+| Pocklington primality criterion (single prime factor q of n−1 with q² > n) | `pocklington.lean` | Strong (my judgement; special case of Pocklington–Lehmer with one prime factor) | 2026-12-21 |
+| Schur's inequality (degree one, nonnegative reals) | `schur_inequality.lean` | Medium (short elementary inequality, rated lower than the theorems above) | 2026-12-21 |
+| Nesbitt's inequality (a/(b+c) + b/(c+a) + c/(a+b) ≥ 3/2) | `nesbitt_inequality.lean` | Medium (short elementary inequality) | 2026-12-21 |
+| Schur product theorem (Hadamard product of PSD matrices is PSD) | `schur_product.lean` | Strong (my judgement; uses Mathlib's Gram-form characterisation of PosSemidef) | 2026-12-21 |
 | Sylvester–Gallai | `sylvester_gallai.lean` | Strong (statement: finite point set in ℝ² not all collinear has an ordinary line; proof by Kelly's minimal-distance argument, squared distances, no square roots) | 2026-12-19 |
 
 ## Parked (do not resume without a decision)
@@ -414,3 +424,73 @@ Mathlib check: `grep -ril "matrix.tree\|kirchhoff"` over Mathlib: 0 hits. The on
 Proof: (1) Cauchy–Binet (subset form, copied from `cauchy_binet_subset.lean`) with A = red, B = redᵀ. (2) For strictly monotone f : Fin m → Fin k, `det(red_f)² = 1` if `image f` is connected and `0` otherwise. Not connected: a 0/1 vertex indicator on the unreached vertices is a left null vector (each edge has both endpoints in or both out). Connected: induction on m. A connected loopless instance with m edges on m+1 vertices has a leaf v ≠ 0 with a unique incident edge e0 (degree count: Σ deg = 2m, every vertex has degree ≥ 1). Laplace expansion along v's row leaves det = ±red(e0-entry) · det(minor); the minor is red of the instance with v removed (relabelled by `skipPred`), which is still connected (paths through v can be shortcut through e0). (3) Counting: `card_nbij` between strictly monotone f with connected image and the connected m-subsets T (inverse via `orderEmbOfFin`).
 
 Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (Kirchhoff's matrix-tree theorem, absent from Mathlib, with a non-trivial unimodularity argument). Scope: the theorem is stated for loopless multigraphs with a fixed root 0 and edge count m = number of non-root vertices, not for the full Mathlib `SimpleGraph` API.
+
+## Graham–Pollak (biclique decomposition of K_n)
+
+File `data/candidates/graham_pollak.lean`, namespace `GrahamPollak`. Main result `GrahamPollak.graham_pollak (n t) (A B : Fin t → Finset (Fin n)) (hdisj : ∀ i, Disjoint (A i) (B i)) (hcov : ∀ u v, u ≠ v → (univ.filter fun i => (u ∈ A i ∧ v ∈ B i) ∨ (v ∈ A i ∧ u ∈ B i)).card = 1) : n ≤ t + 1`. Read: if the edges of K_n are partitioned into t complete bipartite graphs K_{A_i,B_i}, then t ≥ n−1.
+
+Mathlib check: `grep -ril "graham.pollak"` over Mathlib: 0 hits.
+
+Proof: for x : Fin n → ℚ, `(Σx)² − Σx² = 2 Σ_i (Σ_{A_i} x)(Σ_{B_i} x)`, because each unordered pair is covered exactly once. If t + 1 < n, the t+1 linear functionals "Σx" and "Σ_{A_i} x" have a nonzero common kernel vector x (dimension count, `LinearMap.ker_ne_bot_of_finrank_lt`). Then the right side is 0 and the left side is −Σx² < 0 unless x = 0, a contradiction.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (Graham–Pollak is a well-known theorem absent from Mathlib, and the proof is a short linear-algebra argument).
+
+## Oddtown theorem
+
+File `data/candidates/oddtown.lean`, namespace `Oddtown`. Main result `Oddtown.oddtown {n m} (S : Fin m → Finset (Fin n)) (hodd : ∀ i, (S i).card % 2 = 1) (heven : ∀ i j, i ≠ j → (S i ∩ S j).card % 2 = 0) : m ≤ n`.
+
+Mathlib check: `grep -ril "oddtown\|eventown"` over Mathlib: 0 hits.
+
+Proof: the characteristic matrix M over ZMod 2 satisfies M Mᵀ = I (odd self-intersections, even cross-intersections). If m > n, the map y ↦ yᵀM has a nonzero kernel vector y (dimension count), and then y = y·(M Mᵀ) = 0, a contradiction.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (a classical short theorem, absent from Mathlib).
+
+## Fisher-type inequality (equal pairwise intersections)
+
+File `data/candidates/fisher_intersections.lean`, namespace `FisherIntersections`. Main result `FisherIntersections.fisher_equal_intersections {n m} (hm : 2 ≤ m) (S : Fin m → Finset (Fin n)) (hinj : Injective S) (lam : ℕ) (hlam : 0 < lam) (heq : ∀ i j, i ≠ j → (S i ∩ S j).card = lam) : m ≤ n`. The sets are distinct, pairwise meet in exactly λ ≥ 1 points, and the sizes may vary. Note this is the block-intersection form, not the design form (b ≥ v); the design form needs pair-coverage hypotheses.
+
+Mathlib check: `grep -ril fisher` over Mathlib: 0 hits.
+
+Proof: incidence matrix N (m × n), Gram matrix G = N Nᵀ has entries k_i on the diagonal and λ off it. If m > n, some nonzero z has Nᵀz = 0, so Gz = 0. Writing d_i = k_i − λ ≥ 0, Gz = 0 gives λs + d_i z_i = 0 with s = Σz. Multiplying by z_i and summing gives λs² + Σ d_i z_i² = 0, so s = 0 and d_i z_i = 0. At most one d_i is zero (two equal-size blocks meeting in λ points would be equal, contradicting injectivity), so z = 0, a contradiction.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (a known inequality, absent from Mathlib, with a non-trivial but short argument).
+
+## Pocklington primality criterion (single-factor form)
+
+File `data/candidates/pocklington.lean`, namespace `Pocklington`. Main result `Pocklington.pocklington_prime (n q a) (hq : q.Prime) (hn : 1 < n) (hdiv : q ∣ n - 1) (hqsq : n < q * q) (ha : (a : ZMod n)^(n-1) = 1) (hb : ∀ p prime, p ∣ n → (a : ZMod p)^((n-1)/q) ≠ 1) : n.Prime`. A supporting lemma `Pocklington.prime_factor_mod` gives: every prime factor p of n satisfies q ∣ p − 1.
+
+Mathlib check: `grep -ril pocklington` over Mathlib: 0 hits.
+
+Proof: for a prime p | n, the order of a mod p divides n − 1 = q·R but does not divide R (by hb), so q divides the order, which divides p − 1. Hence every prime factor p of n satisfies p ≥ q + 1. If n were composite, take its least prime factor p and the least prime factor p' of n/p. Then p ≤ p' and n = p·(n/p) ≥ p·p' ≥ p² ≥ (q+1)² > n, a contradiction.
+
+Compiles, exit 0, no sorry, no warnings. Axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (a standard primality criterion, absent from Mathlib, and the statement is the one-factor special case, weaker than the full Pocklington criterion).
+
+## Schur's inequality (degree one)
+
+File `data/candidates/schur_inequality.lean`, namespace `SchurInequality`. Main result `SchurInequality.schur_degree_one (x y z : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) (hz : 0 ≤ z) : 0 ≤ x(x−y)(x−z) + y(y−x)(y−z) + z(z−x)(z−y)`.
+
+Mathlib check: `grep -ril "schur.*inequality"` over Mathlib: 0 hits.
+
+Proof: for x ≥ y ≥ z ≥ 0 the expression equals (x−y)²(x+y−z) + z(x−z)(y−z), which is nonnegative. The general case follows by case split over orderings, since the expression is symmetric.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Medium, my own judgement (a classical inequality, absent from Mathlib, but the proof is short and elementary).
+
+## Nesbitt's inequality
+
+File `data/candidates/nesbitt_inequality.lean`, namespace `NesbittInequality`. Main result `NesbittInequality.nesbitt (a b c : ℝ) (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) : 3/2 ≤ a/(b+c) + b/(c+a) + c/(a+b)`.
+
+Mathlib check: `grep -ril nesbitt` over Mathlib: 0 hits.
+
+Proof: clear denominators (`div_add_div`, `le_div_iff₀`), then `nlinarith` with the squares (a−b)², (b−c)², (c−a)² and the products a(b−c)², b(c−a)², c(a−b)².
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Medium, my own judgement (a classical inequality, absent from Mathlib, with an elementary proof).
+
+## Schur product theorem (Hadamard product of positive semidefinite matrices)
+
+File `data/candidates/schur_product.lean`, namespace `SchurProduct`. Main result `SchurProduct.hadamard_posSemidef (A B : Matrix (Fin n) (Fin n) ℝ) (hA : A.PosSemidef) (hB : B.PosSemidef) : (Matrix.of fun i j => A i j * B i j).PosSemidef`.
+
+Mathlib check: `grep -ril "schur product"` over Mathlib: 0 hits. No Hadamard-product PosSemidef lemma in `LinearAlgebra/Matrix`.
+
+Proof: write B = Mᵀ M (Mathlib's `posSemidef_iff_eq_transpose_mul_self`), so B_ij = Σ_k M_ki M_kj. Then the quadratic form of A∘B is Σ_k (y_kᵀ A y_k) with y_k,i = x_i M_ki, and each term is nonnegative by A being PSD.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (a standard theorem, absent from Mathlib in this version; the proof is short but uses several Mathlib matrix APIs).
