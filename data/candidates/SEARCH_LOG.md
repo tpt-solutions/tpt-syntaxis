@@ -10,7 +10,7 @@ Ratings are my own judgement, not a maintainer's.
 
 | Rating | Count | Target |
 |--------|-------|--------|
-| Strong (compiled, no sorry, absent from Mathlib) | 10 | 50 |
+| Strong (compiled, no sorry, absent from Mathlib) | 12 | 50 |
 | Medium (compiled, no sorry, absent from Mathlib) | 2 | — |
 | Medium (compiled, no sorry, absent from Mathlib) | 1 | — |
 
@@ -148,3 +148,31 @@ Reductions verified on paper:
 Where the naive induction breaks: Dyson transform gives (A',B') with |B'| < |B| and C' ⊆ C, but C' may be periodic with stabiliser K' ≠ 0. Then the induction only gives |C'| ≥ |A'|+|B'|−|K'|, which is not enough for −1. The fix needs the minimal-Dyson-triple / elementary-pair argument from Nathanson, which I have not reconstructed.
 
 Status: stabiliser form NOT formalised. Weak form (kneser_weak.lean) is done.
+
+## Multicolour Ramsey for triangles: result (2026-12-20)
+
+File `data/candidates/ramsey_triangle_multicolour.lean`, namespace `RamseyTriangle`. Main result `RamseyTriangle.ramsey_triangle_multicolour (k) : ∃ N, ∀ c : ℕ → ℕ → Fin k, ∃ x < y < z < N with c x y = c x z = c y z`. Uses the same `tri` induction as `schur_finite.lean`, now stated as its own theorem. Compiles, exit 0, no sorry, axioms propext, Classical.choice, Quot.sound. Mathlib grep for "Ramsey": only HalesJewett/Hindman comments; no triangle Ramsey. Distinct from `ramsey_finite.lean` (two colours, cliques of arbitrary size). Rating: Strong, my own judgement.
+
+Checked and rejected this round:
+- Mantel's theorem (triangle-free graph has at most n²/4 edges): covered by Mathlib's `SimpleGraph.IsTuranMaximal` (`Combinatorics/SimpleGraph/Turan.lean`), so not new.
+- Erdős–Ko–Rado: not in Mathlib (no hits). Candidate for the next pursuit; Katona's cyclic-arc proof is long.
+
+## Erdős–Ko–Rado: status (2026-12-20)
+
+Mathlib: no EKR size bound (`Combinatorics/SetFamily/Intersecting.lean` is the lattice-intersecting API only). Candidate statement: for n ≥ 2k, an intersecting family of k-subsets of an n-set has at most C(n−1, k−1) members.
+
+Plan (Katona): average over the n cyclic orders. Double count pairs (π, arc of π lying in F): each k-set is a cyclic arc of n·k!(n−k)! permutations, and each π has at most k arcs in F. This gives |F| ≤ C(n−1,k−1).
+
+Key lemma (needs a verified proof for general n ≥ 2k): among the n arcs of length k on an n-cycle, a pairwise-intersecting subfamily has at most k members. Checked by hand: n = 2k (antipodal pairs are disjoint, so at most one per pair, giving k); n = 2k+1 (disjointness graph is a single odd cycle, step k, so at most k); k = 2 and small cases. The general case is not yet proved here, so no Lean file exists.
+
+Status: open. The double count is routine in Lean; the circle lemma is the blocker.
+
+## Erdős–Ko–Rado (complete): result (2026-12-20)
+
+File `data/candidates/erdos_ko_rado.lean`, namespace `EKR`. Main result `EKR.ekr (m k) (hk : 1 ≤ k) (hkn : 2k ≤ m+1) (F : Finset (Finset (Fin (m+1)))) (hF : all sets of size k) (hint : pairwise intersecting) : F.card ≤ m.choose (k-1)`. Ground set has n = m+1 points, so the bound is C(n−1, k−1).
+
+Proof: Daykin's argument, not Katona's. Take complements G = {[n] \ A : A ∈ F}, sized n−k. The level-k shadow D of G is disjoint from F (an intersecting pair cannot have one inside the complement of the other). So |F| + |D| ≤ C(n,k). Kruskal–Katona (Mathlib `Finset.iterated_kk`) with a colex initial segment E = {0,…,s−2} ∪ {last} (s = n−k) gives |D| ≥ C(n−1,k)+1 whenever |F| > C(n−1,k−1), contradicting the bound via Pascal.
+
+Compiles, exit 0, no sorry, axioms propext, Classical.choice, Quot.sound. Mathlib has no EKR bound (grep for "Ko.Rado" / "Erdős–Ko–Rado": nothing); it has Kruskal–Katona and the shadow API, which this uses.
+
+The earlier "open" note on Katona's circle lemma is superseded: this proof avoids that lemma.
