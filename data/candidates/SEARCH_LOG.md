@@ -10,7 +10,7 @@ Ratings are my own judgement, not a maintainer's.
 
 | Rating | Count | Target |
 |--------|-------|--------|
-| Strong (compiled, no sorry, absent from Mathlib) | 13 | 50 |
+| Strong (compiled, no sorry, absent from Mathlib) | 18 | 50 |
 | Medium (compiled, no sorry, absent from Mathlib) | 2 | — |
 | Medium (compiled, no sorry, absent from Mathlib) | 1 | — |
 
@@ -184,3 +184,55 @@ File `data/candidates/van_der_waerden.lean`, namespace `VdW`. Main result `VdW.v
 Proof: finite Hales–Jewett (`Combinatorics.Line.exists_mono_in_high_dimension`, Mathlib) applied to words over Fin 3, coloured by c(sum of letters). A monochromatic combinatorial line has coordinate sums A, A+W, A+2W with W = number of wildcard positions ≥ 1; every sum is at most 2·|ι|, so N = 2|ι|+1 works.
 
 Compiles, exit 0, no sorry, axioms (checked) standard. Mathlib: no finite van der Waerden (only the infinite homothetic-copy theorem `exists_mono_homothetic_copy`). Rating: Strong, my own judgement.
+
+## Multicolour clique Ramsey (general K_m, k colours)
+
+File `data/candidates/ramsey_clique_multicolour.lean`, namespace `RamseyMulti`. Main results:
+- `RamseyMulti.ramsey_clique (k m) (hk : 0 < k) : ∃ N, ∀ V c, N ≤ V.card → ∃ i, ∃ S ⊆ V, S.card = m ∧ ∀ x ∈ S, ∀ y ∈ S, x < y → c x y = i`: every k-colouring of the pairs of a large finite set contains a monochromatic K_m.
+- `RamseyMulti.ramsey_multi`: the same with a separate clique size per colour (vector `ms`, bound on `∑ ms`).
+
+Proof: induction on the total size. If some colour needs at most one vertex, it is trivial. Otherwise take the least vertex v, pigeonhole its neighbours by the colour of the edge to v, and recurse with that colour's requirement reduced by one; adding v gives the clique.
+
+Relation to the log: this generalises the triangle candidate `ramsey_triangle_multicolour.lean` (fixed size 3, weaker conclusion) and is counted as a new entry because it is a different, general theorem. Mathlib check: no multicolour Ramsey for cliques.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement.
+
+## Finite Erdős–Szekeres (monotone subsequences)
+
+File `data/candidates/erdos_szekeres_finite.lean`, namespace `ErdosSzekeres`. Main result `ErdosSzekeres.erdos_szekeres (a : Fin n → ℝ) (ha : Injective a) (hn : (r-1)*(s-1) < n)`: there is a strictly increasing subsequence of length r or a strictly decreasing one of length s.
+
+Mathlib check: `Order/OrderIsoNat.lean` contains only the infinitary Erdős–Szekeres (inside a proof of a different statement); no finite version.
+
+Proof: for each position i, `incLen a i` is the longest increasing chain ending at i (a max over a powerset filter), and `incLen (-a) i` the longest decreasing one. Two positions i<j with a i < a j get different increasing labels, and with a j < a i different decreasing labels, so i ↦ (inc, dec) is injective into [1,r-1]×[1,s-1]; pigeonhole gives n ≤ (r-1)(s-1).
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement.
+
+## Mirsky's theorem (dual of Dilworth, height partition)
+
+File `data/candidates/mirsky_theorem.lean`, namespace `Mirsky`. Main result `Mirsky.mirsky (r) (hirr : irreflexive) (htr : transitive) (k) (hk : every chain has ≤ k elements) : ∃ f : α → ℕ, (∀ x, f x < k) ∧ ∀ x y, r x y → f x < f y`. Each fibre of f is an antichain, so the poset splits into k antichains.
+
+Mathlib check: `grep -i mirsky` over Mathlib: 0 hits. Dilworth is present, Mirsky is not.
+
+Proof: `hgt r x` is the longest chain whose maximum is x (max over a powerset filter). If r x y then hgt x < hgt y (extend a longest chain for x by y). Take f = hgt − 1, which lies in [0, k).
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement.
+
+## Ceva's theorem (coordinates, both directions)
+
+File `data/candidates/ceva_theorem.lean`, namespace `Ceva`. Main result `Ceva.ceva`: for a triangle with coordinates a, b, c (non-degenerate: `(a1-c1)(b2-c2)-(a2-c2)(b1-c1) ≠ 0`) and cevian feet D = (1-d)B + dC, E = (1-e)C + eA, F = (1-f)A + fB with 0 < d, 0 < e, e < 1 (the hypotheses used), the lines AD, BE, CF are concurrent iff d·e·f = (1-d)(1-e)(1-f). Concurrency is expressed as the existence of a common point with parameters s, t, u.
+
+Mathlib check: grep for "Ceva", "Menelaus", "Pappus" returns 0 hits.
+
+Proof: a common point gives three barycentric expressions; non-degeneracy forces the coefficients to agree (a 2×2 determinant argument), so s, t, u satisfy six scalar equations. Eliminating s and u gives d(1-f+fe) = (1-f)(1-e+de), equivalent to the Ceva identity. The converse uses s = (1-e)/(1-e+de), t = d/(1-e+de), u = 1 - t(1-e).
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement.
+
+## Menelaus' theorem (coordinates, collinearity as a common line)
+
+File `data/candidates/menelaus_theorem.lean`, namespace `Menelaus`. Main result `Menelaus.menelaus`: for a non-degenerate triangle with D, E, F on BC, CA, AB at parameters d, e, f (D = (1-d)B + dC, E = (1-e)C + eA, F = (1-f)A + fB), the points are collinear iff d·e·f = -((1-d)(1-e)(1-f)). Collinearity is stated as the existence of α, β, γ with (α,β) ≠ 0 and αx+βy = γ at each of D, E, F. No parameter restrictions are needed.
+
+Mathlib check: grep for "Menelaus" returns 0 hits.
+
+Proof: the signed area of DEF equals K·[ABC] with K = 1-d-e-f+de+df+ef, a polynomial identity (`ring`). Zero area is equivalent to collinearity, by two short lemmas: a common line forces zero cross product (`cross_zero_of_normal`), and zero cross product gives a normal vector (`exists_normal`). Also K = de f + (1-d)(1-e)(1-f), which gives the stated form.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement.
