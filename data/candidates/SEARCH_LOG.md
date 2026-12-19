@@ -10,8 +10,8 @@ Ratings are my own judgement, not a maintainer's.
 
 | Rating | Count | Target |
 |--------|-------|--------|
-| Strong (compiled, no sorry, absent from Mathlib) | 21 | 50 |
-| Medium (compiled, no sorry, absent from Mathlib) | 12 | — |
+| Strong (compiled, no sorry, absent from Mathlib) | 22 | 50 |
+| Medium (compiled, no sorry, absent from Mathlib) | 13 | — |
 | Medium (compiled, no sorry, absent from Mathlib) | 1 | — |
 
 Strong so far: Rédei (tournament Hamiltonian path), infinite Ramsey for pairs, Descartes' rule of signs, Dilworth, König, Lovász Local Lemma (symmetric, finite weighted-space form), Sylvester–Gallai, Cayley's formula (labelled trees = n^(n-2)), Euler's distinct-parts = odd-parts theorem (multiplicity-function form), finite Schur theorem (x = y allowed).
@@ -51,6 +51,8 @@ Strong so far: Rédei (tournament Hamiltonian path), infinite Ramsey for pairs, 
 | Erdős–Rado sunflower lemma | `sunflower_lemma.lean` | Strong | 2026-12-21 |
 | Mycielski (triangle-free, arbitrarily large chromatic number) | `mycielski_theorem.lean` | Strong | 2026-12-21 |
 | Gale–Shapley (stable marriage existence) | `stable_marriage.lean` | Strong | 2026-12-21 |
+| Caro–Wei (independence number ≥ Σ 1/(d+1)) | `caro_wei.lean` | Medium | 2026-12-21 |
+| Matrix-tree theorem (Kirchhoff, spanning-tree count = det of reduced Laplacian) | `matrix_tree.lean` | Strong (my judgement; loopless multigraph form, proved via Cauchy–Binet + leaf-induction for unimodularity) | 2026-12-21 |
 | Sylvester–Gallai | `sylvester_gallai.lean` | Strong (statement: finite point set in ℝ² not all collinear has an ordinary line; proof by Kelly's minimal-distance argument, squared distances, no square roots) | 2026-12-19 |
 
 ## Parked (do not resume without a decision)
@@ -392,3 +394,23 @@ Mathlib check: `grep -ril "stable marriage\|Gale.Shapley"` over Mathlib: 0 hits.
 Proof: deferred acceptance is run as a state machine, not as an algorithm. The state is (P, hw): P m = women m has proposed to, hw w = man w holds. Three invariants are kept: each man is held at most once; a woman who has received a proposal holds a man she ranks at least as high as every proposer; if a man has a better-ranked woman (than his current partner) then he has proposed to her. Each step adds one proposal, so the total number of proposals (bounded by n²) increases, and a terminal state is reached. At a terminal state every man is engaged (otherwise every woman has been proposed to and is held by a distinct man, which is a contradiction by counting). Then any blocking pair violates an invariant.
 
 Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (the Gale–Shapley theorem, absent from Mathlib, with a non-trivial invariant argument).
+
+## Caro–Wei bound (independence number)
+
+File `data/candidates/caro_wei.lean`, namespace `CaroWei`. Main result `CaroWei.caro_wei [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] : ∃ S : Finset V, (S is independent) ∧ ∑ v, (1:ℚ)/(G.degree v + 1) ≤ S.card`.
+
+Mathlib check: `grep -ril caro` over Mathlib: 0 hits.
+
+Proof: strong induction on a finite vertex set W, with the relative statement Σ_{u∈W} 1/(d_W(u)+1) ≤ |S| for some independent S ⊆ W. Take v ∈ W of minimum degree in W, let N be its neighbours in W, and W' = W \ ({v} ∪ N). Vertices of {v} ∪ N contribute at most 1 in total, since each has summand ≤ 1/(d_W(v)+1) and there are d_W(v)+1 of them. Each u ∈ W' has d_W(u) ≥ d_{W'}(u), so its summand only goes up when computed inside W'. The induction hypothesis on W' gives S' and S = {v} ∪ S' is independent.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Medium, my own judgement (a short classical induction, comparable to Mantel).
+
+## Matrix-tree theorem (Kirchhoff)
+
+File `data/candidates/matrix_tree.lean`, namespace `MatrixTree`. Setting: edges `Fin k` with endpoints `a b : Fin k → Fin (m+1)`, loopless (`a e ≠ b e`), vertex 0 is the root. `red a b` is the reduced incidence matrix (rows = non-root vertices, over ℚ). Main result `MatrixTree.matrix_tree`: the number of edge subsets T with `T.card = m` that connect all vertices from 0 equals `(red a b * (red a b)ᵀ).det`. Since `red * redᵀ` is the reduced Laplacian, this is Kirchhoff's theorem for loopless multigraphs.
+
+Mathlib check: `grep -ril "matrix.tree\|kirchhoff"` over Mathlib: 0 hits. The only "spanning tree" hits are `Quiver/Arborescence.lean` and `GroupTheory/FreeGroup/NielsenSchreier.lean`, which are unrelated.
+
+Proof: (1) Cauchy–Binet (subset form, copied from `cauchy_binet_subset.lean`) with A = red, B = redᵀ. (2) For strictly monotone f : Fin m → Fin k, `det(red_f)² = 1` if `image f` is connected and `0` otherwise. Not connected: a 0/1 vertex indicator on the unreached vertices is a left null vector (each edge has both endpoints in or both out). Connected: induction on m. A connected loopless instance with m edges on m+1 vertices has a leaf v ≠ 0 with a unique incident edge e0 (degree count: Σ deg = 2m, every vertex has degree ≥ 1). Laplace expansion along v's row leaves det = ±red(e0-entry) · det(minor); the minor is red of the instance with v removed (relabelled by `skipPred`), which is still connected (paths through v can be shortcut through e0). (3) Counting: `card_nbij` between strictly monotone f with connected image and the connected m-subsets T (inverse via `orderEmbOfFin`).
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (Kirchhoff's matrix-tree theorem, absent from Mathlib, with a non-trivial unimodularity argument). Scope: the theorem is stated for loopless multigraphs with a fixed root 0 and edge count m = number of non-root vertices, not for the full Mathlib `SimpleGraph` API.
