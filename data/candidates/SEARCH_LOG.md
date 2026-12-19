@@ -10,7 +10,7 @@ Ratings are my own judgement, not a maintainer's.
 
 | Rating | Count | Target |
 |--------|-------|--------|
-| Strong (compiled, no sorry, absent from Mathlib) | 12 | 50 |
+| Strong (compiled, no sorry, absent from Mathlib) | 13 | 50 |
 | Medium (compiled, no sorry, absent from Mathlib) | 2 | — |
 | Medium (compiled, no sorry, absent from Mathlib) | 1 | — |
 
@@ -176,3 +176,11 @@ Proof: Daykin's argument, not Katona's. Take complements G = {[n] \ A : A ∈ F}
 Compiles, exit 0, no sorry, axioms propext, Classical.choice, Quot.sound. Mathlib has no EKR bound (grep for "Ko.Rado" / "Erdős–Ko–Rado": nothing); it has Kruskal–Katona and the shadow API, which this uses.
 
 The earlier "open" note on Katona's circle lemma is superseded: this proof avoids that lemma.
+
+## Finite van der Waerden: result (2026-12-20)
+
+File `data/candidates/van_der_waerden.lean`, namespace `VdW`. Main result `VdW.vdw (j r) : ∃ N, ∀ c : ℕ → Fin r, ∃ a d, 0 < d ∧ a + j*d < N ∧ ∀ i ≤ j, c (a+i*d) = c a`: a monochromatic progression with j+1 terms.
+
+Proof: finite Hales–Jewett (`Combinatorics.Line.exists_mono_in_high_dimension`, Mathlib) applied to words over Fin 3, coloured by c(sum of letters). A monochromatic combinatorial line has coordinate sums A, A+W, A+2W with W = number of wildcard positions ≥ 1; every sum is at most 2·|ι|, so N = 2|ι|+1 works.
+
+Compiles, exit 0, no sorry, axioms (checked) standard. Mathlib: no finite van der Waerden (only the infinite homothetic-copy theorem `exists_mono_homothetic_copy`). Rating: Strong, my own judgement.
