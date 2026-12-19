@@ -10,8 +10,8 @@ Ratings are my own judgement, not a maintainer's.
 
 | Rating | Count | Target |
 |--------|-------|--------|
-| Strong (compiled, no sorry, absent from Mathlib) | 18 | 50 |
-| Medium (compiled, no sorry, absent from Mathlib) | 2 | — |
+| Strong (compiled, no sorry, absent from Mathlib) | 17 | 50 |
+| Medium (compiled, no sorry, absent from Mathlib) | 9 | — |
 | Medium (compiled, no sorry, absent from Mathlib) | 1 | — |
 
 Strong so far: Rédei (tournament Hamiltonian path), infinite Ramsey for pairs, Descartes' rule of signs, Dilworth, König, Lovász Local Lemma (symmetric, finite weighted-space form), Sylvester–Gallai, Cayley's formula (labelled trees = n^(n-2)), Euler's distinct-parts = odd-parts theorem (multiplicity-function form), finite Schur theorem (x = y allowed).
@@ -38,6 +38,12 @@ Strong so far: Rédei (tournament Hamiltonian path), infinite Ramsey for pairs, 
 | König | `konig.lean` | Strong | 2026-12-18 |
 | Pick's theorem | `pick_theorem.lean` (with `pick_segment.lean`, `pick_boundary.lean`) | Medium (not yet rated for PR) | 2026-12-19 |
 | Lovász Local Lemma (symmetric) | `lovasz_local_lemma.lean` | Strong (formulation caveat: finite weighted space, independence stated for complement-intersections) | 2026-12-19 |
+| Kraft inequality | `kraft_inequality.lean` | Medium | 2026-12-21 |
+| Ore's theorem (Hamiltonian cycles) | `ore_hamiltonian.lean` | Strong | 2026-12-21 |
+| Erdős lower bound for two-colour Ramsey | `erdos_ramsey_lower.lean` | Medium | 2026-12-21 |
+| Kővári–Sós–Turán (counting form) | `kovari_sos_turan_count.lean` | Medium | 2026-12-21 |
+| Cauchy–Binet (factorial form over all f) | `cauchy_binet_factorial.lean` | Medium | 2026-12-21 |
+| Cauchy–Binet (subset form, standard statement) | `cauchy_binet_subset.lean` | Strong (my judgement; subset form proof is about 200 lines with a fibre and sign argument) | 2026-12-21 |
 | Sylvester–Gallai | `sylvester_gallai.lean` | Strong (statement: finite point set in ℝ² not all collinear has an ordinary line; proof by Kelly's minimal-distance argument, squared distances, no square roots) | 2026-12-19 |
 
 ## Parked (do not resume without a decision)
@@ -215,7 +221,7 @@ Mathlib check: `grep -i mirsky` over Mathlib: 0 hits. Dilworth is present, Mirsk
 
 Proof: `hgt r x` is the longest chain whose maximum is x (max over a powerset filter). If r x y then hgt x < hgt y (extend a longest chain for x by y). Take f = hgt − 1, which lies in [0, k).
 
-Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement.
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Re-rated Medium (short classical argument), my own judgement.
 
 ## Ceva's theorem (coordinates, both directions)
 
@@ -225,7 +231,7 @@ Mathlib check: grep for "Ceva", "Menelaus", "Pappus" returns 0 hits.
 
 Proof: a common point gives three barycentric expressions; non-degeneracy forces the coefficients to agree (a 2×2 determinant argument), so s, t, u satisfy six scalar equations. Eliminating s and u gives d(1-f+fe) = (1-f)(1-e+de), equivalent to the Ceva identity. The converse uses s = (1-e)/(1-e+de), t = d/(1-e+de), u = 1 - t(1-e).
 
-Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement.
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Re-rated Medium (short classical argument), my own judgement.
 
 ## Menelaus' theorem (coordinates, collinearity as a common line)
 
@@ -235,4 +241,77 @@ Mathlib check: grep for "Menelaus" returns 0 hits.
 
 Proof: the signed area of DEF equals K·[ABC] with K = 1-d-e-f+de+df+ef, a polynomial identity (`ring`). Zero area is equivalent to collinearity, by two short lemmas: a common line forces zero cross product (`cross_zero_of_normal`), and zero cross product gives a normal vector (`exists_normal`). Also K = de f + (1-d)(1-e)(1-f), which gives the stated form.
 
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Re-rated Medium (short classical argument), my own judgement.
+
+## Kraft's inequality (prefix-free binary codes)
+
+File `data/candidates/kraft_inequality.lean`, namespace `Kraft`. Main results:
+- `Kraft.kraft (C : Finset (List Bool)) (hpf : prefix-free) : ∑ w ∈ C, (1/2 : ℝ)^w.length ≤ 1`.
+- `Kraft.kraft_nat (L) (C) (hpf) (hL : all lengths ≤ L) : ∑ w ∈ C, 2^(L - w.length) ≤ 2^L` (the integer form, used in the proof).
+
+Prefix-free means: u, v ∈ C and u <+: v imply u = v.
+
+Mathlib check: grep for "Kraft" returns 0 hits.
+
+Proof: map pairs (codeword w, tail t of length L − |w|) injectively to words of length L by w ++ t. Injectivity uses prefix-freeness: if w ++ t = w' ++ t', then w and w' are both prefixes of one list, so one is a prefix of the other, hence equal; then the tails agree. Counting the domain gives Σ 2^(L−|w|) ≤ 2^L; dividing by 2^L gives the real form.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Re-rated Medium (short classical argument), my own judgement.
+
+## Ore's theorem (Hamiltonian cycles from a degree-sum condition)
+
+File `data/candidates/ore_hamiltonian.lean`, namespace `OreThm`. Main result `OreThm.ore_theorem (G : SimpleGraph (Fin (k+3))) (hO : OreCond G) : Ham G`, where `OreCond G` says that for distinct non-adjacent u, v, deg u + deg v ≥ k+3 (so n = k+3 ≥ 3 is built in), and `Ham G` says there is a permutation σ of the vertices with σ i adjacent to σ (i+1) for all i (Fin addition wraps, so this is a Hamiltonian cycle).
+
+Mathlib check: `Combinatorics/SimpleGraph/Hamiltonian.lean` has only path and cycle API. No Ore or Dirac theorem (the "Dirac" hits are analytic). Grep for "Ore" theorem names: none.
+
+Proof (three parts):
+1. `path_to_ham`: from a Hamiltonian path q 0 = a, …, q (k+2) = b with a, b non-adjacent, Ore's condition gives a Hamiltonian cycle. Pigeonhole: the neighbours of a sit at positions j (with j ≥ 1) and the neighbours of b at positions j−1; the two sets have total size ≥ n and lie in {1..n−1}, so they meet at some j. The cycle is q 0..q (j−1), then q (k+2), …, q j, given as an explicit index formula.
+2. `ham_edge`: if G plus the edge uv is Hamiltonian, then either G is Hamiltonian, or the cycle uses uv and rotating it gives a Hamiltonian path in G with non-adjacent endpoints u, v.
+3. `ore_ham`: strong induction on the number of non-adjacent pairs. Adding an edge keeps Ore's condition and reduces the count. The complete graph is Hamiltonian via the identity permutation.
+
 Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement.
+
+## Erdős's lower bound for two-colour Ramsey numbers (counting)
+
+File `data/candidates/erdos_ramsey_lower.lean`, namespace `ErdosLower`. Main result `ErdosLower.erdos_lower (k N) (hk : 2 ≤ k) (hkN : k ≤ N) (h : N.choose k * 2 < 2^(k.choose 2)) : ∃ f : Col N, ∀ S, S.card = k → ¬ IsMonoOn S f`. Here `Col N` is a 2-colouring of the 2-subsets of `Fin N`, and `IsMonoOn S f` says f is constant on the pairs inside S. So a colouring exists with no monochromatic k-set, which gives R(k,k) > N whenever C(N,k)·2 < 2^{C(k,2)}.
+
+Mathlib check: `ramseyNumber` and Ramsey-number bounds: 0 hits. The finite multicolour clique theorem we already have gives upper bounds only.
+
+Proof: union bound over the k-sets S. The colourings constant on the pairs of S number at most 2·2^{C(N,2)−C(k,2)} (restrict to the complement of the pairs of S, plus the common colour). Summing over the C(N,k) sets gives fewer bad colourings than the total 2^{C(N,2)}, so a good colouring exists.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Medium, my own judgement (a single counting argument, comparable in length to Kraft).
+
+## Kővári–Sós–Turán, double-counting form
+
+File `data/candidates/kovari_sos_turan_count.lean`, namespace `KST`. Main result `KST.kst_count (n s t) (G : SimpleGraph (Fin n))` with hypothesis: no K_{s,t} (disjoint A, B with |A|=s, |B|=t, all A–B pairs adjacent). Conclusion: Σ_v C(deg v, s) ≤ (t−1)·C(n,s).
+
+Scope: this is the counting step only. The standard edge bound e(G) ≤ (t−1)^{1/s} n^{2−1/s} + (s−1)n/2 needs an additional convexity argument, which is not included.
+
+Mathlib check: Zarankiewicz and Kővári–Sós–Turán: absent from the grep.
+
+Proof: double-count pairs (v, S) with S an s-subset of N(v). Each s-set S has at most t−1 common neighbours, since t common neighbours would give a forbidden K_{s,t} (a common neighbour cannot lie in S, since there are no loops).
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Medium, my own judgement (short double-counting argument).
+
+## Cauchy–Binet (factorial form, sum over all functions)
+
+File `data/candidates/cauchy_binet_factorial.lean`, namespace `CauchyBinet`. Main result `CauchyBinet.cauchy_binet_factorial (A : Matrix (Fin m) (Fin n) R) (B : Matrix (Fin n) (Fin m) R) : (m! : R) * (A * B).det = ∑ f : Fin m → Fin n, (A.submatrix id f).det * (B.submatrix f id).det`.
+
+Scope: this is the factorial form, summing over all functions f. The usual subset form, Σ over m-subsets S of det(A_S)·det(B_S) with no factor m!, is NOT formalised. Going from one to the other needs a grouping of injective f by image, which I have not done.
+
+Mathlib check: `grep -i "Cauchy.Binet"` over Mathlib: 0 hits.
+
+Proof: Leibniz expansion of both determinants; Σ_f Π_j(·) = Π_j Σ_x (`Finset.prod_univ_sum`); reindexing by permutations (`Equiv.prod_comp`, `Equiv.sum_comp` with right multiplication); the sign is multiplicative, so Σ_{σ,τ} sign(σ)sign(τ) Π_j (AB)(σ j, τ⁻¹ j) = Σ_τ Σ_ρ sign(ρ) Π_k (AB)(ρ k, k) = m!·det(AB).
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Medium, my own judgement (factorial form only).
+
+## Cauchy–Binet (subset form, standard statement)
+
+File `data/candidates/cauchy_binet_subset.lean`, namespace `CauchyBinet`. Main result `CauchyBinet.cauchy_binet [IsDomain R] [CharZero R] (A : Matrix (Fin m) (Fin n) R) (B : Matrix (Fin n) (Fin m) R) : (A * B).det = ∑ f ∈ (univ : Finset (Fin m → Fin n)).filter (fun f => StrictMono f), (A.submatrix id f).det * (B.submatrix f id).det`. The sum runs over strictly monotone f, i.e. over m-subsets of Fin n.
+
+This file also contains the factorial form `cauchy_binet_factorial` (the previous candidate), which is used in the proof. Do not import this file together with `cauchy_binet_factorial.lean`, since both declare the same names.
+
+Mathlib check: `grep -i "Cauchy.Binet"` over Mathlib: 0 hits (done before the factorial form).
+
+Proof: the factorial form gives m!·det(AB) = Σ over all f of D(f), where D(f) = det(A_f)·det(B_f). D is invariant under f ↦ f∘σ (sign squared is 1, so the two sign factors cancel). Each non-injective f gives D(f) = 0 (repeated column). Each injective f has exactly one σ with f∘σ strictly monotone (`Tuple.sort`), so Σ_f D(f) = (1/m!)·Σ_σ Σ_f [f∘σ strictly monotone]·D(f) = (1/m!)·m!·Σ_{f strictly monotone} D(f). Cancel m! (characteristic zero, integral domain).
+
+Compiles, exit 0, no sorry, one hypothesis set `[IsDomain R] [CharZero R]`, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (the subset form is the textbook statement; the proof is longer than the other Medium items).
