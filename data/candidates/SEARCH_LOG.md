@@ -10,7 +10,7 @@ Ratings are my own judgement, not a maintainer's.
 
 | Rating | Count | Target |
 |--------|-------|--------|
-| Strong (compiled, no sorry, absent from Mathlib) | 34 | 50 |
+| Strong (compiled, no sorry, absent from Mathlib) | 36 | 50 |
 | Medium (compiled, no sorry, absent from Mathlib) | 20 | — |
 | Medium (compiled, no sorry, absent from Mathlib) | 1 | — |
 
@@ -83,6 +83,8 @@ Strong so far: Rédei (tournament Hamiltonian path), infinite Ramsey for pairs, 
 | Hermite–Hadamard inequality (convex f on [a,b]: f((a+b)/2) ≤ (1/(b−a))∫_a^b f ≤ (f a + f b)/2) | `hermite_hadamard.lean` | Strong (my judgement; assumes ContinuousOn f [a,b] to get integrability, a hypothesis the textbook statement does not need) | 2026-12-21 |
 | Hardy's inequality, ℓ² case (Σ_n B_n² ≤ 4 Σ_n a_n², with B_n = (a_0+…+a_n)/(n+1)) | `hardy_inequality.lean` | Strong (my judgement; elementary telescoping plus AM–GM, but only the p = 2 case with constant 4) | 2026-12-21 |
 | Muirhead's inequality, two-variable case (x^{b1}y^{b2}+x^{b2}y^{b1} ≤ x^{a1}y^{a2}+x^{a2}y^{a1} when (a1,a2) majorises (b1,b2), natural exponents, x,y ≥ 0) | `muirhead_two.lean` | Medium (special case n = 2 of Muirhead's inequality; short factorisation argument; general n not formalised) | 2026-12-21 |
+| Muirhead's inequality, n variables, real exponents (majorisation form: Σ_σ Π x_i^{b_σi} ≤ Σ_σ Π x_i^{a_σi} when a majorises b) | `muirhead_general.lean` | Strong (my judgement; full theorem with sorting, Robin Hood transfers, convexity of exp, and symmetry of the symmetric sum; no Birkhoff/Rado) | 2026-12-21 |
+| Havel–Hakimi theorem (graphicality reduction: a vertex of degree m joined to the top m others, on Option (Fin n), with hub-degree and antitone degrees) | `havel_hakimi.lean` | Strong (my judgement; full iff, with switch argument, no Erdős–Gallai or sorting-based shortcut) | 2026-12-21 |
 | Sylvester–Gallai | `sylvester_gallai.lean` | Strong (statement: finite point set in ℝ² not all collinear has an ordinary line; proof by Kelly's minimal-distance argument, squared distances, no square roots) | 2026-12-19 |
 
 ## Parked (do not resume without a decision)
@@ -648,3 +650,34 @@ Mathlib check: `grep -ril muirhead` over Mathlib: 0 hits.
 Proof: write a2 = p, b2 = p+k, a1 = p+d, b1 = p+k+e with d = e+2k. Then RHS − LHS = (xy)^p (x^{e+k} − y^{e+k})(x^k − y^k) by `ring`. Both factors have the same sign, because x ↦ x^m is monotone on [0,∞), so the product is nonnegative.
 
 Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Medium, my own judgement (a classical special case, absent from Mathlib, but with a short proof; the general case is the Strong target).
+
+## Muirhead's inequality (general n, real exponents)
+
+File `data/candidates/muirhead_general.lean`, namespace `MuirheadGen`. Main result `MuirheadGen.muirhead_full (x : Fin n → ℝ) (hx : ∀ i, 0 < x i) (a b : ℕ → ℝ) (hb : b antitone on range n) (hmaj : ∀ m ≤ n, ∃ T ⊆ range n, |T| = m ∧ Σ_{i<m} b_i ≤ Σ_{i∈T} a_i) (htot : Σ_{i<n} b_i = Σ_{i<n} a_i) : Σ_σ Π_i x_i^{b_{σi}} ≤ Σ_σ Π_i x_i^{a_{σi}}`, sums over permutations σ of Fin n.
+
+The majorisation hypothesis is order-free: for each m, some m-subset of a has sum at least the first m partial sums of the decreasing b. This is equivalent to the usual condition (b ≺ a, with b decreasing). Exponents are real, so integer exponents are a special case.
+
+Mathlib check: `grep -ril muirhead` over Mathlib: 0 hits. Mathlib has no Birkhoff–von Neumann theorem for doubly stochastic matrices, so no Rado step is used.
+
+Proof (no Rado/Birkhoff needed):
+- Symmetric sum: G(c) = Σ_σ exp(Σ_i c_{σi} log x_i). Each term is exp of a linear form, so convexity of exp gives G(λc + (1−λ)d) ≤ λG(c) + (1−λ)G(d). Relabelling by a permutation leaves G unchanged.
+- Robin Hood transfer: for unmatched indices k (first differing from b) and j (first index after k with c_j < b_j), move δ = min(c_k − b_k, b_j − c_j) from k to j. This is a convex combination with the swap of k and j, so G decreases. Prefix sums stay dominant over b.
+- Each transfer matches at least one new coordinate, so induction on the count of unmatched coordinates gives G(b) ≤ G(c).
+- Sorting a with Mathlib's `Tuple.sort`, and the sorted prefix bound (top_le), reduces the order-free hypothesis to the sorted one.
+
+Compiles, exit 0, no sorry, only one spurious unused-name lint, axioms `propext, Classical.choice, Quot.sound` (checked on `muirhead_full`). Rating: Strong, my own judgement (the classical general Muirhead inequality, absent from Mathlib, with a full proof that avoids Birkhoff via Robin Hood transfers).
+
+## Havel–Hakimi (graphicality reduction)
+
+File `data/candidates/havel_hakimi.lean`, namespace `HavelHakimi`. Main result `HavelHakimi.hh_iff (m : ℕ) (hm : m ≤ n) (e : Fin n → ℤ) (he : Antitone e) : Realizes (hubDeg m e) ↔ Realizes (fun i => e i - if i < m then 1 else 0)`. Here `Realizes d` means some simple graph on the vertex type has degree function d. The hub is `none : Option (Fin n)` with degree m, and the other vertices `some i` have degrees e i.
+
+Scope: the reduction step of Havel–Hakimi, with the hub joined to the top m vertices. The iterative algorithm, Erdős–Gallai, and the sorting of an arbitrary degree sequence are not formalised. The hypothesis m ≤ n is needed; antitone e is the sorted-order assumption.
+
+Mathlib check: `grep -ril` over `.lake/packages/mathlib/Mathlib` for `Havel.?Hakimi|havel_hakimi`: 0 hits.
+
+Proof:
+- Sufficiency: build the graph on `Option (Fin n)` by joining the hub to `some i` for i < m and using the realising graph H on the rest. Degrees follow from `Fintype.sum_option`.
+- Necessity: full-hub lemma by strong induction on the number of top vertices not joined to the hub. If a top j is not joined to the hub, a bottom k is (pigeonhole on the hub's degree m). A counting argument on neighbourhoods (N(j) vs N(k), using deg k ≤ deg j) gives w with j ~ w, w ≠ k, k ≁ w. The switch that removes {j,w},{hub,k} and adds {hub,j},{k,w} preserves all degrees (`switch_deg`, pointwise count with `split_ifs`), and strictly decreases the count.
+- Once all top vertices are joined to the hub, the hub's degree m forces it to be joined to no bottom vertex. Restricting to `some` vertices via `SimpleGraph.comap` gives the reduced realisation.
+
+Compiles, exit 0, `grep -c sorry` = 0, axioms `propext, Classical.choice, Quot.sound` for `HavelHakimi.hh_iff` (checked in scratchpad copy). Rating: Strong, my own judgement (a classical graph-theoretic result, absent from Mathlib, with a full proof of the reduction step). The Erdős–Gallai entry above remains parked; this file does not touch it.
