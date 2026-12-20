@@ -10,8 +10,8 @@ Ratings are my own judgement, not a maintainer's.
 
 | Rating | Count | Target |
 |--------|-------|--------|
-| Strong (compiled, no sorry, absent from Mathlib) | 27 | 50 |
-| Medium (compiled, no sorry, absent from Mathlib) | 15 | — |
+| Strong (compiled, no sorry, absent from Mathlib) | 34 | 50 |
+| Medium (compiled, no sorry, absent from Mathlib) | 20 | — |
 | Medium (compiled, no sorry, absent from Mathlib) | 1 | — |
 
 Strong so far: Rédei (tournament Hamiltonian path), infinite Ramsey for pairs, Descartes' rule of signs, Dilworth, König, Lovász Local Lemma (symmetric, finite weighted-space form), Sylvester–Gallai, Cayley's formula (labelled trees = n^(n-2)), Euler's distinct-parts = odd-parts theorem (multiplicity-function form), finite Schur theorem (x = y allowed).
@@ -25,9 +25,17 @@ Strong so far: Rédei (tournament Hamiltonian path), infinite Ramsey for pairs, 
 | Mirsky | `mirsky.lean` | Medium | 2026-12-18 |
 | Nesbitt | `harder.lean` | Low | 2026-12-18 |
 | Schur product theorem (Hadamard product of PSD matrices is PSD) | `schur_product.lean` | Strong (my judgement; uses Mathlib's Gram-form characterisation of PosSemidef) | 2026-12-21 |
+| Gauss–Lucas (critical points of a polynomial lie in the convex hull of its roots) | `gauss_lucas.lean` | Strong (my judgement; proof via the reciprocal-sum identity and weights |z−r_i|⁻²) | 2026-12-21 |
+| Thue's lemma (pigeonhole form: x ≠ 0, |x|, |y| ≤ √m with m \| a·x − y) | `thue_lemma.lean` | Medium (short pigeonhole argument) | 2026-12-21 |
+| Hoffman ratio bound (independent set in a k-regular graph ≤ n(−λ)/(k−λ)) | `hoffman_bound.lean` | Strong (my judgement, with caveat: λ is any Rayleigh lower bound, not the spectrum; λ_min is not constructed) | 2026-12-21 |
+| Dirac's theorem (min degree ≥ n/2 ⇒ Hamiltonian; corollary of Ore) | `dirac_hamiltonian.lean` | Medium (one-line corollary of the Ore development in the same file) | 2026-12-21 |
 | Schur t=1 | `harder.lean` | Low | 2026-12-18 |
 | Nesbitt's inequality (a/(b+c) + b/(c+a) + c/(a+b) ≥ 3/2) | `nesbitt_inequality.lean` | Medium (short elementary inequality) | 2026-12-21 |
 | Schur product theorem (Hadamard product of PSD matrices is PSD) | `schur_product.lean` | Strong (my judgement; uses Mathlib's Gram-form characterisation of PosSemidef) | 2026-12-21 |
+| Gauss–Lucas (critical points of a polynomial lie in the convex hull of its roots) | `gauss_lucas.lean` | Strong (my judgement; proof via the reciprocal-sum identity and weights |z−r_i|⁻²) | 2026-12-21 |
+| Thue's lemma (pigeonhole form: x ≠ 0, |x|, |y| ≤ √m with m \| a·x − y) | `thue_lemma.lean` | Medium (short pigeonhole argument) | 2026-12-21 |
+| Hoffman ratio bound (independent set in a k-regular graph ≤ n(−λ)/(k−λ)) | `hoffman_bound.lean` | Strong (my judgement, with caveat: λ is any Rayleigh lower bound, not the spectrum; λ_min is not constructed) | 2026-12-21 |
+| Dirac's theorem (min degree ≥ n/2 ⇒ Hamiltonian; corollary of Ore) | `dirac_hamiltonian.lean` | Medium (one-line corollary of the Ore development in the same file) | 2026-12-21 |
 | Rédei | `redei.lean` | Strong | 2026-12-18 |
 | Primes ≡ 3 mod 4 | `primes_mod4.lean` | Medium | 2026-12-18 |
 | Block divisibility | `block_divisible.lean` | Low | 2026-12-18 |
@@ -63,6 +71,18 @@ Strong so far: Rédei (tournament Hamiltonian path), infinite Ramsey for pairs, 
 | Schur's inequality (degree one, nonnegative reals) | `schur_inequality.lean` | Medium (short elementary inequality, rated lower than the theorems above) | 2026-12-21 |
 | Nesbitt's inequality (a/(b+c) + b/(c+a) + c/(a+b) ≥ 3/2) | `nesbitt_inequality.lean` | Medium (short elementary inequality) | 2026-12-21 |
 | Schur product theorem (Hadamard product of PSD matrices is PSD) | `schur_product.lean` | Strong (my judgement; uses Mathlib's Gram-form characterisation of PosSemidef) | 2026-12-21 |
+| Gauss–Lucas (critical points of a polynomial lie in the convex hull of its roots) | `gauss_lucas.lean` | Strong (my judgement; proof via the reciprocal-sum identity and weights |z−r_i|⁻²) | 2026-12-21 |
+| Thue's lemma (pigeonhole form: x ≠ 0, |x|, |y| ≤ √m with m \| a·x − y) | `thue_lemma.lean` | Medium (short pigeonhole argument) | 2026-12-21 |
+| Hoffman ratio bound (independent set in a k-regular graph ≤ n(−λ)/(k−λ)) | `hoffman_bound.lean` | Strong (my judgement, with caveat: λ is any Rayleigh lower bound, not the spectrum; λ_min is not constructed) | 2026-12-21 |
+| Dirac's theorem (min degree ≥ n/2 ⇒ Hamiltonian; corollary of Ore) | `dirac_hamiltonian.lean` | Medium (one-line corollary of the Ore development in the same file) | 2026-12-21 |
+| Ramsey R(3,3) ≤ 6 (monochromatic triangle in any graph on 6 vertices) | `ramsey_three_three.lean` | Medium (short pigeonhole case split) | 2026-12-21 |
+| Hadamard determinant inequality (det M ≤ ∏ M_ii for positive semidefinite real M) | `hadamard_determinant.lean` | Strong (my judgement; Schur-complement induction over Option-indexed matrices, PSD case by a limit ε→0 over M + ε·I) | 2026-12-21 |
+| Gale–Ryser theorem (bipartite 0-1 matrix with prescribed row and column sums exists iff Σr = Σc and Σ_{i∈S} r_i ≤ Σ_j min(c_j, |S|)) | `gale_ryser.lean` | Strong (my judgement; full iff; sufficiency by a greedy row step filling the columns with largest remaining sums, induction on rows) | 2026-12-21 |
+| Karamata's inequality (majorization: convex f gives Σ f(y_i) ≤ Σ f(x_i) when prefix sums of x dominate those of y) | `karamata.lean` | Strong (my judgement; proof via supporting lines from the left secant supremum and Abel summation) | 2026-12-21 |
+| Eneström–Kakeya (outer bound: every zero of Σ a_k z^k with 0 < a_0 ≤ a_1 ≤ … ≤ a_n satisfies |z| ≤ 1) | `enestrom_kakeya.lean` | Medium (short argument: (z−1)p(z) identity and a norm estimate; only the outer bound, not the full annulus) | 2026-12-21 |
+| Hermite–Hadamard inequality (convex f on [a,b]: f((a+b)/2) ≤ (1/(b−a))∫_a^b f ≤ (f a + f b)/2) | `hermite_hadamard.lean` | Strong (my judgement; assumes ContinuousOn f [a,b] to get integrability, a hypothesis the textbook statement does not need) | 2026-12-21 |
+| Hardy's inequality, ℓ² case (Σ_n B_n² ≤ 4 Σ_n a_n², with B_n = (a_0+…+a_n)/(n+1)) | `hardy_inequality.lean` | Strong (my judgement; elementary telescoping plus AM–GM, but only the p = 2 case with constant 4) | 2026-12-21 |
+| Muirhead's inequality, two-variable case (x^{b1}y^{b2}+x^{b2}y^{b1} ≤ x^{a1}y^{a2}+x^{a2}y^{a1} when (a1,a2) majorises (b1,b2), natural exponents, x,y ≥ 0) | `muirhead_two.lean` | Medium (special case n = 2 of Muirhead's inequality; short factorisation argument; general n not formalised) | 2026-12-21 |
 | Sylvester–Gallai | `sylvester_gallai.lean` | Strong (statement: finite point set in ℝ² not all collinear has an ordinary line; proof by Kelly's minimal-distance argument, squared distances, no square roots) | 2026-12-19 |
 
 ## Parked (do not resume without a decision)
@@ -494,3 +514,137 @@ Mathlib check: `grep -ril "schur product"` over Mathlib: 0 hits. No Hadamard-pro
 Proof: write B = Mᵀ M (Mathlib's `posSemidef_iff_eq_transpose_mul_self`), so B_ij = Σ_k M_ki M_kj. Then the quadratic form of A∘B is Σ_k (y_kᵀ A y_k) with y_k,i = x_i M_ki, and each term is nonnegative by A being PSD.
 
 Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (a standard theorem, absent from Mathlib in this version; the proof is short but uses several Mathlib matrix APIs).
+
+## Gauss–Lucas theorem
+
+File `data/candidates/gauss_lucas.lean`, namespace `GaussLucas`. Main result `GaussLucas.gauss_lucas {m} (hm : 0 < m) (r : Fin m → ℂ) (z : ℂ) (hz : eval z (derivative (∏ i, (X − C (r i)))) = 0) : z ∈ convexHull ℝ (Set.range r)`. The hypothesis `0 < m` is needed: for m = 0 the derivative of 1 is 0, but the hull of the empty set is empty.
+
+Mathlib check: `grep -ril "gauss.lucas\|Gauss–Lucas"` over Mathlib: 0 hits. Supporting lemma `GaussLucas.eval_derivative_prod` gives the product rule over a Finset.
+
+Proof: if z = r_i for some i, done. Otherwise p(z) ≠ 0, so p'(z)/p(z) = Σ (z − r_i)⁻¹ = 0. Using (z − r_i)⁻¹ = conj(z − r_i)·|z − r_i|⁻², this becomes conj(z)·C = Σ w_i conj(r_i) with real weights w_i = |z−r_i|⁻² > 0 and C = Σ w_i. Conjugating gives z = Σ (w_i/C) r_i, a convex combination of the roots.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (a classical theorem absent from Mathlib, with a non-trivial complex-analytic-free proof).
+
+## Thue's lemma (pigeonhole form)
+
+File `data/candidates/thue_lemma.lean`, namespace `ThueLemma`. Main results: `ThueLemma.thue (a : ℤ) (m t : ℕ) (hm : m < (t+1)^2) (ht : t < m) : ∃ x y : ℤ, x ≠ 0 ∧ |x| ≤ t ∧ |y| ≤ t ∧ (m:ℤ) ∣ a*x − y`, and `ThueLemma.thue_sqrt (a : ℤ) (m : ℕ) (hm : 2 ≤ m) : ∃ x y, x ≠ 0 ∧ |x| ≤ Nat.sqrt m ∧ |y| ≤ Nat.sqrt m ∧ (m:ℤ) ∣ a*x − y`. No coprimality hypothesis is needed for this form.
+
+Mathlib check: `grep -ril thue` over Mathlib: only a citation of the Thue–Siegel–Roth theorem in `LiouvilleWith.lean`; no lemma.
+
+Proof: pigeonhole on the (t+1)² pairs (u,v) ∈ [0,t]², mapped to the residue of a·u − v mod m (m values). Two distinct pairs collide; their differences (x,y) satisfy m | a x − y and |x|,|y| ≤ t. x ≠ 0: otherwise m | y with |y| < m (since t < m), so y = 0 and the pairs coincide.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Medium, my own judgement (a classical lemma, absent from Mathlib, but the proof is a short pigeonhole argument and the stated form is the easy version).
+
+## Hoffman ratio bound
+
+File `data/candidates/hoffman_bound.lean`, namespace `HoffmanBound`. Main result `HoffmanBound.hoffman_bound` for a k-regular simple graph G on a nonempty Fintype V: if λ satisfies the Rayleigh lower bound `∀ x, λ · Σ x_v² ≤ Σ_{u,v} A_uv x_u x_v` and λ < k, then every independent set S satisfies `|S| ≤ n·(−λ)/(k−λ)`, with n = |V|.
+
+Mathlib check: `grep -ril hoffman` over Mathlib: 0 hits.
+
+Proof: take x = 1_S − s·1 with s = |S|/n. Then Σx_v² = |S|(1−s)... precisely |S| − |S|²/n, and the bilinear form is Σ_{u,v} A_uv x_u x_v = −k|S|²/n (independence kills 1_Sᵀ A 1_S; regularity gives the other terms). The Rayleigh inequality then reduces to |S|·((k−λ)|S| + λn) ≤ 0 after a case split on |S| = 0 (where λ ≤ 0 comes from a single vertex, since A has zero diagonal).
+
+Caveat: the theorem takes λ as any Rayleigh lower bound. Taking λ = λ_min (smallest eigenvalue of A) gives the classical bound. The spectral theorem is not used, so the statement is formally the bound for an arbitrary such λ, which is slightly more general than the classical statement.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (Hoffman's bound is a standard spectral-graph result, absent from Mathlib in this version).
+
+## Dirac's theorem (Hamiltonian cycles from minimum degree)
+
+File `data/candidates/dirac_hamiltonian.lean`, namespace `OreThm`. It is the Ore development from `ore_hamiltonian.lean` plus one theorem: `OreThm.dirac (G : SimpleGraph (Fin (k+3))) (hD : ∀ v, k+3 ≤ 2 * deg G v) : Ham G`. The vertex count is n = k+3 ≥ 3, and `deg` and `Ham` are the definitions from the Ore file.
+
+Mathlib check: `grep -rn "Dirac's\|Dirac theorem"` over `Combinatorics`: 0 hits. Mathlib has `minDegree` but no Hamiltonian-cycle theorem.
+
+Proof: for non-adjacent distinct u, v, 2·deg u ≥ n and 2·deg v ≥ n give deg u + deg v ≥ n, which is Ore's condition, so `ore_theorem` applies.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Medium, my own judgement (a one-line corollary of Ore's theorem; the Ore development is included in this file so it is self-contained).
+
+## Ramsey R(3,3) ≤ 6 (every 2-colouring of K₆ has a monochromatic triangle)
+
+File `data/candidates/ramsey_three_three.lean`, namespace `RamseyThreeThree`. Main result `RamseyThreeThree.ramsey_three_three {V} [Fintype V] (G : SimpleGraph V) (hV : 6 ≤ Fintype.card V)`: there are distinct a, b, c with a monochromatic triangle, either all three edges present or all three absent. The statement is for an arbitrary graph on at least 6 vertices, which covers K₆ and anything larger.
+
+Mathlib check: `grep -ril "ramsey_three\|R(3,3)"` over Mathlib: 0 hits. The existing Ramsey hits are the finite two-colour file (`ramsey_finite.lean`, a separate candidate) and the infinite pairs version.
+
+Proof: fix v₀. Among the other ≥ 5 vertices, at least 3 are adjacent to v₀ or at least 3 are not. In the first case, if any two of those three are adjacent the triangle is {v₀, x, y}; otherwise the three are pairwise non-adjacent. The second case is symmetric.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Medium, my own judgement (a classical short pigeonhole argument, absent from Mathlib; re-rated down from Strong because it is short and easy, per the earlier feedback).
+
+## Hadamard determinant inequality (det M ≤ ∏ M_ii for positive semidefinite M)
+
+File `data/candidates/hadamard_determinant.lean`, namespace `HadamardDet`. Main results: `HadamardDet.hadamard (α : Type) [Fintype α] (A : Matrix α α ℝ) (hA : A.PosDef) : A.det ≤ ∏ i, A i i`, and `HadamardDet.hadamard_psd (M : Matrix α α ℝ) (hM : M.PosSemidef) : M.det ≤ ∏ i, M i i`.
+
+Mathlib check: `grep -ril hadamard` over Mathlib gives only `Data/Matrix/Hadamard.lean` (Hadamard product) and `Analysis/Complex/Hadamard.lean` (three-circles theorem). No determinant bound. The Schur-complement lemmas (`det_fromBlocks₁₁`, `PosSemidef.fromBlocks₁₁`) exist, but the inequality itself does not.
+
+Proof: induction on the index type (`Fintype.induction_empty_option`). For an index `Option α`, reindex to `α ⊕ Unit`; write N = [[A, B], [Bᴴ, c]]. Then det N = det A · (c − Bᴴ A⁻¹ B) by the Schur formula. The quadratic term Bᴴ A⁻¹ B is PSD, so it is ≥ 0, and det A ≤ ∏ A_ii by induction, which gives det N ≤ (∏ A_ii)·c. The PSD case follows by applying the PD case to M + ε·I and letting ε → 0⁺ (continuity of det, `le_of_tendsto`).
+
+Compiles, exit 0, no sorry, no warnings in the final version, axioms `propext, Classical.choice, Quot.sound` (checked for both theorems). Rating: Strong, my own judgement (a classical determinant inequality, absent from Mathlib, with a non-trivial induction and limit argument; the proof is not a one-line corollary of anything in Mathlib).
+
+## Gale–Ryser theorem (bipartite degree sequences)
+
+File `data/candidates/gale_ryser.lean`, namespace `GaleRyser`. Main result `GaleRyser.gale_ryser {ι κ} [Fintype ι] [Fintype κ] (r : ι → ℕ) (c : κ → ℕ)`: there is a 0-1 matrix `A : ι → κ → Bool` with row sums `r` and column sums `c` if and only if `Σ r = Σ c` and, for every finset `S` of rows, `Σ_{i∈S} r_i ≤ Σ_j min(c_j, |S|)`. The condition is stated over all subsets S, not only the top-k rows in sorted order.
+
+Mathlib check: `grep -ril "ryser\|gale.ryser"` over Mathlib: 0 hits. Havel–Hakimi and Gale–Shapley are not related hits.
+
+Proof: necessity is double counting: Σ_{i∈S} r_i = Σ_j #{i∈S : A_ij}, and each term is at most min(c_j, |S|). Sufficiency is by induction on the number of rows. Take a row i0 with the largest remaining sum p, and choose a set T of p columns with positive remaining sums and maximal total (so every column in T has at least as large a sum as every column outside T). Put ones in row i0 exactly at T and recurse with c' = c − 1_T on the other rows. The inequality for c' is checked by cases on s = |S|: if some column outside T has c ≥ s+1, then every column in T has c' ≥ s and the bound is p·s ≥ Σ_S r (since each row has sum ≤ p); otherwise the subset inequality for S ∪ {i0} transfers exactly to c'.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (a classical theorem absent from Mathlib, with a non-trivial greedy invariant argument; the full iff is formalised).
+
+## Karamata's inequality (majorization)
+
+File `data/candidates/karamata.lean`, namespace `Karamata`. Main result `Karamata.karamata {f : ℝ → ℝ} (hf : ConvexOn ℝ Set.univ f) (n : ℕ) (x y : ℕ → ℝ) (hy : ∀ i j, i ≤ j → j < n → y j ≤ y i) (hmaj : ∀ k ≤ n, Σ_{i<k} y_i ≤ Σ_{i<k} x_i) (htot : Σ_{i<n} x_i = Σ_{i<n} y_i) : Σ_{i<n} f(y_i) ≤ Σ_{i<n} f(x_i)`.
+
+The statement is slightly more general than the textbook form: only y is assumed to be decreasing. The proof never uses an ordering of x, so the textbook hypothesis that x is also sorted is not needed.
+
+Mathlib check: `grep -ril "karamata\|majoriz\|majorization"` over Mathlib: 0 hits.
+
+Proof: for a convex f on ℝ define L(a) = sup{(f a − f b)/(a − b) : b < a}. This is bounded above by a right secant at a, so it is well defined. It gives a supporting line, f(a) + L(a)(t − a) ≤ f(t) for all t, and it is monotone in a. Apply the supporting line at y_i with t = x_i, which gives Σ f(x_i) − Σ f(y_i) ≥ Σ c_i (x_i − y_i) with c_i = L(y_i). The sequence c is decreasing, and the prefix sums of x − y are nonnegative and vanish at n. Abel summation then shows Σ c_i (x_i − y_i) ≥ 0.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (a classical inequality, absent from Mathlib, with a non-trivial argument built from convexity and summation by parts).
+
+## Eneström–Kakeya (outer bound)
+
+File `data/candidates/enestrom_kakeya.lean`, namespace `EnestromKakeya`. Main result `EnestromKakeya.bound (n : ℕ) (a : ℕ → ℝ) (h0 : 0 < a 0) (hmono : ∀ k < n, a k ≤ a (k+1)) (z : ℂ) (hz : Σ_{k≤n} a_k z^k = 0) : ‖z‖ ≤ 1`.
+
+Scope: only the outer bound |z| ≤ 1 is formalised. The full Eneström–Kakeya annulus (min a_k/a_{k+1} ≤ |z| ≤ max a_k/a_{k+1}) is not proved here.
+
+Mathlib check: `grep -ril "kakeya\|enestr"` over Mathlib: 0 hits.
+
+Proof: the identity (z−1)·Σ a_k z^k = a_n z^{n+1} − a_0 − Σ_{j<n} (a_{j+1} − a_j) z^{j+1} is proved by induction. If the sum vanishes and |z| > 1, take norms: a_n|z|^{n+1} ≤ a_0 + Σ_j (a_{j+1} − a_j)|z|^n = a_0 + (a_n − a_0)|z|^n. This contradicts the inequality a_n|z|^{n+1} > a_n|z|^n ≥ a_0 + (a_n − a_0)|z|^n, which holds since a_0 > 0.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Medium, my own judgement (a classical result, absent from Mathlib, but the outer-bound proof is short).
+
+## Hermite–Hadamard inequality
+
+File `data/candidates/hermite_hadamard.lean`, namespace `HermiteHadamard`. Main result `HermiteHadamard.hermite_hadamard {f} {a b} (hab : a < b) (hf : ConvexOn ℝ (Icc a b) f) (hc : ContinuousOn f (Icc a b)) : f((a+b)/2) ≤ (∫ x in a..b, f x)/(b−a) ∧ (∫ x in a..b, f x)/(b−a) ≤ (f a + f b)/2`.
+
+Scope: the proof assumes `ContinuousOn f (Icc a b)`, to get integrability. The textbook statement needs only convexity, so this is a restriction. It is recorded as a caveat, not hidden.
+
+Mathlib check: `grep -ril "hermite.hadamard"` over Mathlib: 0 hits.
+
+Proof: no change of variables. Let I = ∫_a^b f. Reflection x ↦ a+b−x leaves the interval invariant, so `intervalIntegral.integral_comp_sub_left` gives ∫ f(a+b−x) = I.
+- Right: for x ∈ [a,b], f(x) + f(a+b−x) ≤ f(a) + f(b), by writing x = t a + (1−t) b and applying convexity to both points. Integrating gives 2I ≤ (b−a)(f a + f b).
+- Left: f((a+b)/2) ≤ (f(x) + f(a+b−x))/2 by convexity at the midpoint. Integrating gives (b−a) f((a+b)/2) ≤ I.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (a classical inequality, absent from Mathlib, with a non-trivial integral argument), with the continuity caveat above.
+
+## Hardy's inequality (ℓ² case)
+
+File `data/candidates/hardy_inequality.lean`, namespace `HardyIneq`. Main result `HardyIneq.hardy_two (a : ℕ → ℝ) (N : ℕ) : Σ_{n<N} (B a n)² ≤ 4 · Σ_{n<N} (a n)²`, where `B a n = (Σ_{k≤n} a_k)/(n+1)`.
+
+Scope: only the p = 2 case with constant 4 is formalised. The general Hardy inequality with exponent p > 1 and constant (p/(p−1))^p is not proved. The statement holds for arbitrary real sequences, because the argument never uses a sign condition.
+
+Mathlib check: `grep -ril hardy` over Mathlib: only bibliography citations, no inequality.
+
+Proof: with B_n as above, a_{n+1} = (n+2)B_{n+1} − (n+1)B_n. Hence a_{n+1}B_{n+1} − ((n+3)/2)B_{n+1}² + ((n+1)/2)B_n² = ((n+1)/2)(B_{n+1} − B_n)² ≥ 0. Summing by induction gives Σ a_n B_n ≥ ½ Σ B_n² + ((N+1)/2) B_N² ≥ ½ Σ B_n². AM–GM, 2ab ≤ 2a² + b²/2, then gives ½ Σ B² ≤ 2 Σ a², so Σ B² ≤ 4 Σ a².
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (a classical inequality, absent from Mathlib, with a non-trivial telescoping argument). Caveat: only the p = 2 case.
+
+## Muirhead's inequality (two-variable case)
+
+File `data/candidates/muirhead_two.lean`, namespace `MuirheadTwo`. Main result `MuirheadTwo.muirhead_two (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) (a1 a2 b1 b2 : ℕ) (ha : a2 ≤ a1) (hb : b2 ≤ b1) (hsum : a1 + a2 = b1 + b2) (hmax : b1 ≤ a1) : x^{b1}y^{b2} + x^{b2}y^{b1} ≤ x^{a1}y^{a2} + x^{a2}y^{a1}`.
+
+Scope: only the two-variable case with natural exponents. Muirhead's inequality for n variables and general symmetric sums is not formalised. The hypothesis hmax with equal sums is exactly majorisation for two entries.
+
+Mathlib check: `grep -ril muirhead` over Mathlib: 0 hits.
+
+Proof: write a2 = p, b2 = p+k, a1 = p+d, b1 = p+k+e with d = e+2k. Then RHS − LHS = (xy)^p (x^{e+k} − y^{e+k})(x^k − y^k) by `ring`. Both factors have the same sign, because x ↦ x^m is monotone on [0,∞), so the product is nonnegative.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Medium, my own judgement (a classical special case, absent from Mathlib, but with a short proof; the general case is the Strong target).
