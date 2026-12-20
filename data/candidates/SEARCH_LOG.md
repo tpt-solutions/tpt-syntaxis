@@ -10,7 +10,7 @@ Ratings are my own judgement, not a maintainer's.
 
 | Rating | Count | Target |
 |--------|-------|--------|
-| Strong (compiled, no sorry, absent from Mathlib) | 36 | 50 |
+| Strong (compiled, no sorry, absent from Mathlib) | 37 | 50 |
 | Medium (compiled, no sorry, absent from Mathlib) | 20 | — |
 | Medium (compiled, no sorry, absent from Mathlib) | 1 | — |
 
@@ -85,6 +85,7 @@ Strong so far: Rédei (tournament Hamiltonian path), infinite Ramsey for pairs, 
 | Muirhead's inequality, two-variable case (x^{b1}y^{b2}+x^{b2}y^{b1} ≤ x^{a1}y^{a2}+x^{a2}y^{a1} when (a1,a2) majorises (b1,b2), natural exponents, x,y ≥ 0) | `muirhead_two.lean` | Medium (special case n = 2 of Muirhead's inequality; short factorisation argument; general n not formalised) | 2026-12-21 |
 | Muirhead's inequality, n variables, real exponents (majorisation form: Σ_σ Π x_i^{b_σi} ≤ Σ_σ Π x_i^{a_σi} when a majorises b) | `muirhead_general.lean` | Strong (my judgement; full theorem with sorting, Robin Hood transfers, convexity of exp, and symmetry of the symmetric sum; no Birkhoff/Rado) | 2026-12-21 |
 | Havel–Hakimi theorem (graphicality reduction: a vertex of degree m joined to the top m others, on Option (Fin n), with hub-degree and antitone degrees) | `havel_hakimi.lean` | Strong (my judgement; full iff, with switch argument, no Erdős–Gallai or sorting-based shortcut) | 2026-12-21 |
+| Cauchy interlacing (real symmetric, principal submatrix obtained by deleting the last row and column: a_i ≤ b_i ≤ a_{i+1} for ascending eigenvalues) | `cauchy_interlacing.lean` | Strong (my judgement; stated for explicit orthogonal diagonalisations, with a direct Rayleigh-quotient proof via constraint matrices with a zero row; no Courant–Fischer or Mathlib eigenvalue API needed) | 2026-12-21 |
 | Sylvester–Gallai | `sylvester_gallai.lean` | Strong (statement: finite point set in ℝ² not all collinear has an ordinary line; proof by Kelly's minimal-distance argument, squared distances, no square roots) | 2026-12-19 |
 
 ## Parked (do not resume without a decision)
@@ -681,3 +682,20 @@ Proof:
 - Once all top vertices are joined to the hub, the hub's degree m forces it to be joined to no bottom vertex. Restricting to `some` vertices via `SimpleGraph.comap` gives the reduced realisation.
 
 Compiles, exit 0, `grep -c sorry` = 0, axioms `propext, Classical.choice, Quot.sound` for `HavelHakimi.hh_iff` (checked in scratchpad copy). Rating: Strong, my own judgement (a classical graph-theoretic result, absent from Mathlib, with a full proof of the reduction step). The Erdős–Gallai entry above remains parked; this file does not touch it.
+
+## Cauchy interlacing (principal submatrix)
+
+File `data/candidates/cauchy_interlacing.lean`, namespace `CauchyInterlace`. Main result `CauchyInterlace.interlace`: for a real matrix A = V·diag(a)·Vᵀ with V·Vᵀ = 1 and a monotone (ascending), and B = A with last row and column deleted, B = W·diag(b)·Wᵀ with W·Wᵀ = 1 and b monotone, then for every i: a_i ≤ b_i ≤ a_{i+1} (indices castSucc / succ).
+
+Scope: the statement takes the ascending eigen-decompositions as hypotheses. It does not extract them from Mathlib's `Matrix.IsHermitian.eigenvalues`, whose ordering I did not check. Deriving the hypotheses from the spectral theorem plus sorting is not formalised.
+
+Mathlib check: `grep -ril interlac` over Mathlib: 0 hits; no Weyl or Cauchy interlacing theorem.
+
+Proof (no Courant–Fischer):
+- Rayleigh identities in eigen-coordinates: xᵀAx = Σ a_k (Vᵀx)_k² and xᵀx = Σ (Vᵀx)_k².
+- Monotone bounds: if the coordinates below index i vanish then Σ a_k d_k² ≥ a_i Σ d_k²; if those above vanish then Σ b_k d_k² ≤ b_i Σ d_k².
+- Embedding y ↦ (y, 0) via Fin.snoc turns the B-form into the A-form.
+- For a_i ≤ b_i: a square constraint matrix whose row i is zero and whose other rows kill the A-coordinates below i and the B-coordinates above i has nonzero kernel (det = 0). The kernel vector gives the two bounds.
+- For b_i ≤ a_{i+1}: the same with the complementary constraints.
+
+Compiles, exit 0, no sorry, no warnings, axioms `propext, Classical.choice, Quot.sound` (checked). Rating: Strong, my own judgement (classical theorem, absent from Mathlib, complete proof for the stated form; the eigenvalue-API corollary is a possible follow-up).
